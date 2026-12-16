@@ -1,0 +1,212 @@
+#include "SamplerEngine.h"
+
+SamplerEngine::SamplerEngine()
+{
+    for (auto& c : padVoiceCount)   c.store (0);
+    for (auto& c : padTriggerCount) c.store (0);
+    for (auto& g : prevGain)        g = 1.0f;
+    for (auto& p : prevPitch)       p = 1.0f;
+    for (auto& r : ramps)           r = PadRamp();
+}
+
+void SamplerEngine::prepare (double sampleRate)
+{
+    hostRate = sampleRate > 0.0 ? sampleRate : 44100.0;
+    fadeInSamples = juce::jmax (1, (int) (hostRate * 0.002));       // 2 ms
+    fastReleaseSamples = juce::jmax (1, (int) (hostRate * 0.003));  // 3 ms
+    reset();
+}
+
+void SamplerEngine::reset()
+{
+    for (auto& v : voices)
+        v.kill();
+
+    rampsInitialised = false;
+
+    for (auto& c : padVoiceCount)
+        c.store (0);
+}
+
+uint32_t SamplerEngine::postSample (int pad, const SampleData* data)
+{
+    if (pad < 0 || pad >= numPads)
+        return 0;
+
+    const juce::ScopedLock sl (writeLock);
+
+    if (fifo.getFreeSpace() < 1)
+        return 0;
+
+    int start1, size1, start2, size2;
+    fifo.prepareToWrite (1, start1, size1, start2, size2);
+    commands[(size_t) start1] = { pad, data };
+    fifo.finishedWrite (1);
+
+    return ++commandsPosted;
+}
+
+void SamplerEngine::applyCommands() noexcept
+{
+    const int ready = fifo.getNumReady();
+
+    if (ready <= 0)
+        return;
+
+    int start1, size1, start2, size2;
+    fifo.prepareToRead (ready, start1, size1, start2, size2);
+
+    auto apply = [this] (const Command& c)
+    {
+        // Matamos las voces de ese pad: el sample viejo puede liberarse
+        // en cuanto se confirme este comando.
+        for (auto& v : voices)
+            if (v.isActive() && v.getPad() == c.pad)
+                v.kill();
+
+        padSample[(size_t) c.pad] = c.data;
+        commandsApplied.fetch_add (1, std::memory_order_release);
+    };
+
+    for (int i = 0; i < size1; ++i) apply (commands[(size_t) (start1 + i)]);
+    for (int i = 0; i < size2; ++i) apply (commands[(size_t) (start2 + i)]);
+
+    fifo.finishedRead (size1 + size2);
+}
+
+void SamplerEngine::startVoice (int pad, float velocity) noexcept
+{
+    const SampleData* data = padSample[(size_t) pad];
+
+    if (data == nullptr || data->getNumFrames() <= 0)
+        return;
+
+    int audible = 0;
+    SampleVoice* oldestAudible = nullptr;
+    SampleVoice* oldestAny = nullptr;
+    SampleVoice* freeSlot = nullptr;
+
+    for (auto& v : voices)
+    {
+        if (! v.isActive())
+        {
+            if (freeSlot == nullptr)
+                freeSlot = &v;
+            continue;
+        }
+
+        if (oldestAny == nullptr || v.getOrder() < oldestAny->getOrder())
+            oldestAny = &v;
+
+        if (! v.isReleasing())
+        {
+            ++audible;
+            if (oldestAudible == nullptr || v.getOrder() < oldestAudible->getOrder())
+                oldestAudible = &v;
+        }
+    }
+
+    // Robo de voz con fundido corto para no generar clicks.
+    if (audible >= maxVoices && oldestAudible != nullptr)
+        oldestAudible->startRelease (fastReleaseSamples);
+
+    if (freeSlot == nullptr)
+        freeSlot = oldestAny; // caso extremo: robo duro
+
+    if (freeSlot == nullptr)
+        return;
+
+    freeSlot->start (data, pad, juce::jlimit (0.0f, 1.0f, velocity), hostRate, ++noteCounter, fadeInSamples);
+    padTriggerCount[(size_t) pad].fetch_add (1, std::memory_order_relaxed);
+}
+
+void SamplerEngine::releaseAllVoices() noexcept
+{
+    for (auto& v : voices)
+        v.startRelease (fastReleaseSamples);
+}
+
+void SamplerEngine::handleMidi (const juce::MidiMessage& m) noexcept
+{
+    if (m.isNoteOn())
+    {
+        const int pad = m.getNoteNumber() - firstMidiNote;
+
+        if (pad >= 0 && pad < numPads)
+            startVoice (pad, m.getFloatVelocity());
+    }
+    else if (m.isAllNotesOff() || m.isAllSoundOff())
+    {
+        releaseAllVoices();
+    }
+}
+
+void SamplerEngine::renderSegment (juce::AudioBuffer<float>& buffer, int start, int num) noexcept
+{
+    for (auto& v : voices)
+        if (v.isActive())
+            v.render (buffer, start, num, start, ramps[(size_t) v.getPad()]);
+}
+
+void SamplerEngine::process (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midi,
+                             const std::array<PadSettings, numPads>& settings)
+{
+    applyCommands();
+
+    const int n = buffer.getNumSamples();
+
+    if (n <= 0 || buffer.getNumChannels() <= 0)
+        return;
+
+    // Rampas lineales de ganancia y pitch a lo largo del bloque (sin zipper noise).
+    const float invN = 1.0f / (float) n;
+
+    for (size_t p = 0; p < (size_t) numPads; ++p)
+    {
+        const float targetGain = settings[p].gain;
+        const float targetPitch = std::exp2 (settings[p].semitones * (1.0f / 12.0f));
+
+        if (! rampsInitialised)
+        {
+            prevGain[p] = targetGain;
+            prevPitch[p] = targetPitch;
+        }
+
+        ramps[p] = { prevGain[p], (targetGain - prevGain[p]) * invN,
+                     prevPitch[p], (targetPitch - prevPitch[p]) * invN };
+
+        prevGain[p] = targetGain;
+        prevPitch[p] = targetPitch;
+    }
+
+    rampsInitialised = true;
+
+    // MIDI con precisión de muestra.
+    int pos = 0;
+
+    for (const auto meta : midi)
+    {
+        const int eventPos = juce::jlimit (pos, n, meta.samplePosition);
+
+        if (eventPos > pos)
+        {
+            renderSegment (buffer, pos, eventPos - pos);
+            pos = eventPos;
+        }
+
+        handleMidi (meta.getMessage());
+    }
+
+    if (pos < n)
+        renderSegment (buffer, pos, n - pos);
+
+    // Actividad por pad (para los LEDs de la interfaz).
+    std::array<int, numPads> counts {};
+
+    for (auto& v : voices)
+        if (v.isActive())
+            ++counts[(size_t) v.getPad()];
+
+    for (size_t p = 0; p < (size_t) numPads; ++p)
+        padVoiceCount[p].store (counts[p], std::memory_order_relaxed);
+}

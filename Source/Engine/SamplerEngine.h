@@ -1,0 +1,83 @@
+#pragma once
+
+#include "Common.h"
+#include "SampleData.h"
+#include "SampleVoice.h"
+
+struct PadSettings
+{
+    float gain = 1.0f;      // lineal
+    float semitones = 0.0f; // transposición
+};
+
+// Motor del sampler: 16 pads, polifonía, MIDI sample-accurate.
+//
+// Hilos:
+//  - postSample()           -> hilo de mensajes (cola sin bloqueo hacia audio)
+//  - process() y el resto   -> hilo de audio
+//  - getPad*() (lecturas)   -> cualquier hilo (atómicos)
+class SamplerEngine
+{
+public:
+    static constexpr int numPads = 16;
+    static constexpr int firstMidiNote = 36; // C1 = pad 1 ... D#2 = pad 16
+    static constexpr int maxVoices = 32;     // polifonía máxima "audible"
+    static constexpr int voiceSlots = 64;    // espacio extra para voces en fundido
+
+    SamplerEngine();
+
+    void prepare (double sampleRate);
+    void reset();
+
+    // Envía un cambio de sample al hilo de audio (nullptr = vaciar el pad).
+    // Devuelve un número de secuencia (>0) o 0 si la cola está llena.
+    uint32_t postSample (int pad, const SampleData* data);
+
+    // Cantidad de cambios ya aplicados por el hilo de audio.
+    uint32_t getCommandsApplied() const noexcept { return commandsApplied.load (std::memory_order_acquire); }
+
+    void process (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midi,
+                  const std::array<PadSettings, numPads>& settings);
+
+    int getPadVoiceCount (int pad) const noexcept { return padVoiceCount[(size_t) pad].load (std::memory_order_relaxed); }
+    uint32_t getPadTriggerCount (int pad) const noexcept { return padTriggerCount[(size_t) pad].load (std::memory_order_relaxed); }
+
+private:
+    struct Command
+    {
+        int pad = 0;
+        const SampleData* data = nullptr;
+    };
+
+    void applyCommands() noexcept;
+    void handleMidi (const juce::MidiMessage& m) noexcept;
+    void startVoice (int pad, float velocity) noexcept;
+    void releaseAllVoices() noexcept;
+    void renderSegment (juce::AudioBuffer<float>& buffer, int start, int num) noexcept;
+
+    double hostRate = 44100.0;
+    int fadeInSamples = 88;
+    int fastReleaseSamples = 132;
+
+    std::array<SampleVoice, voiceSlots> voices;
+    std::array<const SampleData*, numPads> padSample {};
+    std::array<PadRamp, numPads> ramps;
+    std::array<float, numPads> prevGain {};
+    std::array<float, numPads> prevPitch {};
+    bool rampsInitialised = false;
+    uint64_t noteCounter = 0;
+
+    // Cola hilo de mensajes -> hilo de audio
+    static constexpr int fifoSize = 64;
+    juce::AbstractFifo fifo { fifoSize };
+    std::array<Command, fifoSize> commands;
+    juce::CriticalSection writeLock; // solo entre hilos NO de audio
+    uint32_t commandsPosted = 0;
+    std::atomic<uint32_t> commandsApplied { 0 };
+
+    // Actividad para la interfaz
+    std::array<std::atomic<int>, numPads> padVoiceCount;
+    std::array<std::atomic<uint32_t>, numPads> padTriggerCount;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SamplerEngine)
+};

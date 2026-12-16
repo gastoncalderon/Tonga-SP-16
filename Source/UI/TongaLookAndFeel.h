@@ -1,0 +1,30 @@
+#pragma once
+
+#include "Common.h"
+
+namespace TongaColours
+{
+    const juce::Colour background  { 0xff1f2125 };
+    const juce::Colour panel       { 0xff2c2f35 };
+    const juce::Colour panelLight  { 0xff3d414a };
+    const juce::Colour panelDark   { 0xff16171a };
+    const juce::Colour accent      { 0xffe8742a }; // naranja
+    const juce::Colour led         { 0xffe5483b };
+    const juce::Colour text        { 0xffc9ccd2 };
+    const juce::Colour textDim     { 0xff7d828c };
+    const juce::Colour lcdBack     { 0xffa7b88a };
+    const juce::Colour lcdText     { 0xff1c2612 };
+}
+
+// Perillas estilo hardware: cuerpo metálico oscuro con marca naranja.
+class TongaLookAndFeel : public juce::LookAndFeel_V4
+{
+public:
+    TongaLookAndFeel();
+
+    void drawRotarySlider (juce::Graphics&, int x, int y, int width, int height, float sliderPos,
+                           float rotaryStartAngle, float rotaryEndAngle, juce::Slider&) override;
+
+    static juce::Font monoFont (float height, bool bold = false);
+    static juce::Font labelFont (float height, bool bold = true);
+};
