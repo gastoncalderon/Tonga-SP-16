@@ -24,7 +24,6 @@ TongaEditor::TongaEditor (TongaProcessor& p)
       masterKnob ("MASTER", formatDb)
 {
     setLookAndFeel (&lookAndFeel);
-    setSize (editorW, editorH);
 
     for (int i = 0; i < TongaProcessor::numPads; ++i)
     {
@@ -51,6 +50,9 @@ TongaEditor::TongaEditor (TongaProcessor& p)
         refreshPad (i);
 
     selectPad (0);
+
+    // El tamaño se fija al final: setSize() llama a resized(), que necesita los pads ya creados.
+    setSize (editorW, editorH);
     startTimerHz (30);
 }
 
@@ -77,6 +79,9 @@ void TongaEditor::resized()
 
     for (int i = 0; i < TongaProcessor::numPads; ++i)
     {
+        if (pads[(size_t) i] == nullptr)
+            return;
+
         const int col = i % 4;
         const int row = 3 - (i / 4);
         pads[(size_t) i]->setBounds (area.getX() + col * (cellW + gap),
