@@ -23,53 +23,11 @@ jobs:
       - name: Empaquetar el VST3
         shell: pwsh
         run: |
-          $vst = Get-ChildItem -Path "build/TongaSP16_artefacts/Release/VST3" -Directory -Filter "*.vst3" -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $vst) {
-            $vst = Get-ChildItem -Path build -Recurse -Directory -Filter "*.vst3" | Select-Object -First 1
-          }
+          $vst = Get-ChildItem -Path build -Recurse -Directory -Filter "*.vst3" | Select-Object -First 1
           if (-not $vst) { throw "No se encontró el bundle .vst3 compilado" }
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           Copy-Item -Path $vst.FullName -Destination dist -Recurse
-          Write-Host "=== Contenido del paquete ==="
-          Get-ChildItem -Path dist -Recurse | ForEach-Object { Write-Host $_.FullName ($_.Length) }
           Compress-Archive -Path "dist/*" -DestinationPath "TONGA-SP-16-VST3-Windows.zip"
-
-      # ---------- DIAGNÓSTICO: explica por qué FL Studio podría marcar "error" ----------
-      - name: Diagnóstico 1 - dependencias de la DLL
-        shell: pwsh
-        continue-on-error: true
-        run: |
-          $dumpbin = Get-ChildItem "C:\Program Files\Microsoft Visual Studio\2022" -Recurse -Filter dumpbin.exe -ErrorAction SilentlyContinue |
-                     Where-Object { $_.FullName -like "*Hostx64*x64*" } | Select-Object -First 1
-          $dll = Get-ChildItem -Path dist -Recurse -File -Filter "*.vst3" | Select-Object -First 1
-          "DLL: $($dll.FullName)" | Tee-Object -FilePath diagnostico.txt
-          if ($dumpbin) {
-            & $dumpbin.FullName /dependents $dll.FullName | Tee-Object -FilePath diagnostico.txt -Append
-          } else {
-            "No se encontró dumpbin" | Tee-Object -FilePath diagnostico.txt -Append
-          }
-
-      - name: Diagnóstico 2 - pluginval (prueba de carga del plugin)
-        shell: pwsh
-        continue-on-error: true
-        run: |
-          Invoke-WebRequest -Uri "https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip" -OutFile pluginval.zip
-          Expand-Archive pluginval.zip -DestinationPath pluginval -Force
-          $bundle = Get-ChildItem dist -Directory -Filter "*.vst3" | Select-Object -First 1
-          New-Item -ItemType Directory -Force -Path pv-out | Out-Null
-          & .\pluginval\pluginval.exe --strictness-level 5 --validate-in-process --skip-gui-tests --output-dir pv-out $bundle.FullName 2>&1 | Tee-Object -FilePath pluginval-log.txt
-          "Código de salida de pluginval: $LASTEXITCODE" | Tee-Object -FilePath pluginval-log.txt -Append
-
-      - name: Publicar el diagnóstico
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: diagnostico
-          path: |
-            diagnostico.txt
-            pluginval-log.txt
-            pv-out
-          if-no-files-found: ignore
 
       - name: Publicar el artefacto
         uses: actions/upload-artifact@v4
