@@ -1,0 +1,37 @@
+name: Build TONGA SP-16 (Windows VST3)
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-2022
+
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar con CMake (descarga JUCE 8 automáticamente)
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+
+      - name: Compilar en Release
+        run: cmake --build build --config Release --parallel
+
+      - name: Empaquetar el VST3
+        shell: pwsh
+        run: |
+          $vst = Get-ChildItem -Path build -Recurse -Directory -Filter "*.vst3" | Select-Object -First 1
+          if (-not $vst) { throw "No se encontró el bundle .vst3 compilado" }
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item -Path $vst.FullName -Destination dist -Recurse
+          Compress-Archive -Path "dist/*" -DestinationPath "TONGA-SP-16-VST3-Windows.zip"
+
+      - name: Publicar el artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: TONGA-SP-16-VST3-Windows
+          path: TONGA-SP-16-VST3-Windows.zip
+          if-no-files-found: error
