@@ -4,7 +4,8 @@ SamplerEngine::SamplerEngine()
 {
     for (auto& c : padVoiceCount)   c.store (0);
     for (auto& c : padTriggerCount) c.store (0);
-    for (auto& g : prevGain)        g = 1.0f;
+    for (auto& g : prevGainL)       g = 1.0f;
+    for (auto& g : prevGainR)       g = 1.0f;
     for (auto& p : prevPitch)       p = 1.0f;
     for (auto& r : ramps)           r = PadRamp();
 }
@@ -81,6 +82,18 @@ void SamplerEngine::startVoice (int pad, float velocity) noexcept
     if (data == nullptr || data->getNumFrames() <= 0)
         return;
 
+    const auto& s = currentSettings[(size_t) pad];
+
+    if (! s.audible)
+        return; // pad muteado: no dispara
+
+    // Choke: una nota de este pad corta (con fundido) a los demás pads de su grupo.
+    if (s.chokeGroup > 0)
+        for (auto& v : voices)
+            if (v.isActive() && ! v.isReleasing() && v.getPad() != pad
+                && currentSettings[(size_t) v.getPad()].chokeGroup == s.chokeGroup)
+                v.startRelease (fastReleaseSamples);
+
     int audible = 0;
     SampleVoice* oldestAudible = nullptr;
     SampleVoice* oldestAny = nullptr;
@@ -116,7 +129,18 @@ void SamplerEngine::startVoice (int pad, float velocity) noexcept
     if (freeSlot == nullptr)
         return;
 
-    freeSlot->start (data, pad, juce::jlimit (0.0f, 1.0f, velocity), hostRate, ++noteCounter, fadeInSamples);
+    // Región, dirección y envolvente se fijan al disparar.
+    const int len = data->getNumFrames();
+
+    VoiceParams vp;
+    vp.startFrame = juce::jlimit (0, len - 1, (int) std::floor (s.startFrac * (float) len));
+    vp.endFrame = juce::jlimit (vp.startFrame + 1, len, (int) std::ceil (s.endFrac * (float) len));
+    vp.reverse = s.reverse;
+    vp.attackSamples = (int) ((double) juce::jmax (0.0f, s.attackMs) * 0.001 * hostRate);
+    vp.sustainSamples = s.sustainMs > 0.5f ? (int) ((double) s.sustainMs * 0.001 * hostRate) : 0;
+
+    freeSlot->start (data, pad, juce::jlimit (0.0f, 1.0f, velocity), hostRate, ++noteCounter,
+                     fadeInSamples, fastReleaseSamples, vp);
     padTriggerCount[(size_t) pad].fetch_add (1, std::memory_order_relaxed);
 }
 
@@ -158,24 +182,32 @@ void SamplerEngine::process (juce::AudioBuffer<float>& buffer, const juce::MidiB
     if (n <= 0 || buffer.getNumChannels() <= 0)
         return;
 
-    // Rampas lineales de ganancia y pitch a lo largo del bloque (sin zipper noise).
+    // Rampas lineales de ganancia (con pan de potencia constante) y pitch a lo largo del bloque.
+    currentSettings = settings;
     const float invN = 1.0f / (float) n;
 
     for (size_t p = 0; p < (size_t) numPads; ++p)
     {
-        const float targetGain = settings[p].gain;
+        const float pan = juce::jlimit (-1.0f, 1.0f, settings[p].pan);
+        const float theta = (pan + 1.0f) * (juce::MathConstants<float>::pi * 0.25f);
+        const float padGain = settings[p].audible ? settings[p].gain : 0.0f; // mute / solo con rampa
+        const float targetL = padGain * juce::MathConstants<float>::sqrt2 * std::cos (theta);
+        const float targetR = padGain * juce::MathConstants<float>::sqrt2 * std::sin (theta);
         const float targetPitch = std::exp2 (settings[p].semitones * (1.0f / 12.0f));
 
         if (! rampsInitialised)
         {
-            prevGain[p] = targetGain;
+            prevGainL[p] = targetL;
+            prevGainR[p] = targetR;
             prevPitch[p] = targetPitch;
         }
 
-        ramps[p] = { prevGain[p], (targetGain - prevGain[p]) * invN,
+        ramps[p] = { prevGainL[p], (targetL - prevGainL[p]) * invN,
+                     prevGainR[p], (targetR - prevGainR[p]) * invN,
                      prevPitch[p], (targetPitch - prevPitch[p]) * invN };
 
-        prevGain[p] = targetGain;
+        prevGainL[p] = targetL;
+        prevGainR[p] = targetR;
         prevPitch[p] = targetPitch;
     }
 

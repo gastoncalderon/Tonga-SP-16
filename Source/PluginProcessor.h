@@ -6,7 +6,9 @@
 // Información de un pad para mostrar en la interfaz (copia segura).
 struct PadInfo
 {
-    juce::String name;        // nombre del sample (sin extensión)
+    juce::String name;        // nombre a mostrar (nombre propio o, si no hay, el del sample)
+    juce::String customName;  // nombre editado por el usuario (puede estar vacío)
+    juce::String sampleName;  // nombre del archivo (sin extensión)
     juce::String path;        // ruta completa (puede estar presente aunque falte el archivo)
     bool loaded = false;
     bool missing = false;     // el kit pedía un archivo que no se encontró
@@ -51,15 +53,36 @@ public:
     bool loadSample (int pad, const juce::File& file, juce::String& error);
     void clearPad (int pad);
     PadInfo getPadInfo (int pad) const;
+    std::shared_ptr<const SampleData> getPadSample (int pad) const; // para dibujar la waveform
     void purgeRetiredSamples();
+
+    // Nombres y kits
+    void setPadName (int pad, const juce::String& newName);
+    juce::String getKitName() const;
+    bool saveKit (const juce::File& kitFile, juce::String& error);
+    bool loadKit (const juce::File& kitFile, juce::String& error, int& missingCount);
 
     void triggerPad (int pad, float velocity);
     void releasePad (int pad);
 
     SamplerEngine& getEngine() noexcept { return engine; }
 
-    static juce::String levelID (int pad) { return "pad" + juce::String (pad + 1).paddedLeft ('0', 2) + "_level"; }
-    static juce::String pitchID (int pad) { return "pad" + juce::String (pad + 1).paddedLeft ('0', 2) + "_pitch"; }
+    static juce::String paramID (int pad, const juce::String& suffix)
+    {
+        return "pad" + juce::String (pad + 1).paddedLeft ('0', 2) + "_" + suffix;
+    }
+
+    static juce::String levelID (int pad)   { return paramID (pad, "level"); }
+    static juce::String pitchID (int pad)   { return paramID (pad, "pitch"); }
+    static juce::String panID (int pad)     { return paramID (pad, "pan"); }
+    static juce::String startID (int pad)   { return paramID (pad, "start"); }
+    static juce::String endID (int pad)     { return paramID (pad, "end"); }
+    static juce::String attackID (int pad)  { return paramID (pad, "attack"); }
+    static juce::String sustainID (int pad) { return paramID (pad, "sustain"); }
+    static juce::String reverseID (int pad) { return paramID (pad, "reverse"); }
+    static juce::String muteID (int pad)    { return paramID (pad, "mute"); }
+    static juce::String soloID (int pad)    { return paramID (pad, "solo"); }
+    static juce::String chokeID (int pad)   { return paramID (pad, "choke"); }
     static const char* masterID() { return "master"; }
 
     juce::AudioProcessorValueTreeState apvts;
@@ -73,6 +96,7 @@ private:
         std::shared_ptr<const SampleData> data;
         juce::String path;
         juce::String missingName;
+        juce::String customName;
     };
 
     struct Retired
@@ -91,9 +115,24 @@ private:
     mutable juce::CriticalSection padLock; // nunca se toma en el hilo de audio
     std::array<PadSlot, numPads> slots;
     std::vector<Retired> retired;
+    juce::String kitName;
 
-    std::array<std::atomic<float>*, numPads> levelParams {};
-    std::array<std::atomic<float>*, numPads> pitchParams {};
+    struct PadParams
+    {
+        std::atomic<float>* level = nullptr;
+        std::atomic<float>* pitch = nullptr;
+        std::atomic<float>* pan = nullptr;
+        std::atomic<float>* start = nullptr;
+        std::atomic<float>* end = nullptr;
+        std::atomic<float>* attack = nullptr;
+        std::atomic<float>* sustain = nullptr;
+        std::atomic<float>* reverse = nullptr;
+        std::atomic<float>* mute = nullptr;
+        std::atomic<float>* solo = nullptr;
+        std::atomic<float>* choke = nullptr;
+    };
+
+    std::array<PadParams, numPads> padParams;
     std::atomic<float>* masterParam = nullptr;
     juce::SmoothedValue<float> masterSmoothed;
 

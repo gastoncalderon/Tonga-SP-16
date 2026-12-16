@@ -35,5 +35,6 @@ void KnobComponent::resized()
 {
     auto b = getLocalBounds();
     label.setBounds (b.removeFromTop (18));
+    slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, juce::jmax (40, getWidth()), 18);
     slider.setBounds (b);
 }

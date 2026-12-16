@@ -26,6 +26,23 @@ static float peak (const juce::AudioBuffer<float>& b, int from, int to)
     return p;
 }
 
+static float peakCh (const juce::AudioBuffer<float>& b, int ch, int from, int to)
+{
+    float p = 0.0f;
+    for (int i = from; i < to; ++i)
+        p = juce::jmax (p, std::abs (b.getSample (ch, i)));
+    return p;
+}
+
+// Rampa lineal 0 -> 0.8 (sirve para distinguir reproducción normal de reversa).
+static std::shared_ptr<const SampleData> makeRamp (int frames, double sr)
+{
+    juce::AudioBuffer<float> b (1, frames);
+    for (int i = 0; i < frames; ++i)
+        b.setSample (0, i, 0.8f * (float) i / (float) frames);
+    return std::make_shared<const SampleData> (std::move (b), sr, juce::File());
+}
+
 int main()
 {
     juce::ScopedJuceInitialiser_GUI init; // por si JUCE necesita infraestructura de mensajes
@@ -123,6 +140,113 @@ int main()
     out.clear();
     engine.process (out, empty, settings);
     CHECK (engine.getPadVoiceCount (0) == 0, "all notes off detiene las voces");
+
+
+    // ======================= ETAPA 2 =======================
+    SamplerEngine e2;
+    e2.prepare (sr);
+    std::array<PadSettings, SamplerEngine::numPads> st;
+    juce::MidiBuffer note;
+    note.addEvent (juce::MidiMessage::noteOn (1, 36, 1.0f), 0);
+
+    auto sine4800 = makeSine (4800, sr, 440.0f);
+    auto ramp = makeRamp (4800, sr);
+    e2.postSample (0, sine4800.get());
+    e2.postSample (1, ramp.get());
+
+    // 10) Start/End: solo la mitad final -> dura ~2400 frames
+    st = {};
+    st[0].startFrac = 0.5f;
+    out.clear(); e2.process (out, note, st);
+    for (int i = 0; i < 1; ++i) { out.clear(); e2.process (out, empty, st); }
+    CHECK (e2.getPadVoiceCount (0) == 1, "Start=0.5: la voz sigue sonando a mitad de la region");
+    for (int i = 0; i < 4; ++i) { out.clear(); e2.process (out, empty, st); }
+    CHECK (e2.getPadVoiceCount (0) == 0, "Start=0.5: la voz termina en ~la mitad del tiempo");
+
+    // 11) End: region corta (primer 10%) -> termina enseguida
+    st = {};
+    st[0].endFrac = 0.1f;
+    out.clear(); e2.process (out, note, st);
+    out.clear(); e2.process (out, empty, st);
+    CHECK (e2.getPadVoiceCount (0) == 0, "End=0.1: la region de 480 frames termina en 2 bloques");
+
+    // 12) Reverse: la rampa suena de mas fuerte a mas suave
+    juce::MidiBuffer note1;
+    note1.addEvent (juce::MidiMessage::noteOn (1, 37, 1.0f), 0); // pad 2 (rampa)
+    st = {};
+    out.clear(); e2.process (out, empty, st); // asienta rampas
+    out.clear(); e2.process (out, note1, st);
+    const float fwdPeak = peak (out, 0, 100);
+    for (int i = 0; i < 12; ++i) { out.clear(); e2.process (out, empty, st); }
+    st[1].reverse = true;
+    out.clear(); e2.process (out, note1, st);
+    const float revPeak = peak (out, 0, 200);
+    CHECK (fwdPeak < 0.1f, "forward: el inicio de la rampa es suave");
+    CHECK (revPeak > 0.5f, "reverse: arranca desde el final (fuerte)");
+
+    // 13) Attack largo: fundido de entrada lento
+    for (int i = 0; i < 12; ++i) { out.clear(); e2.process (out, empty, st); }
+    st = {};
+    st[0].attackMs = 100.0f; // 4800 frames
+    out.clear(); e2.process (out, note, st);
+    CHECK (peak (out, 0, 200) < 0.1f, "Attack=100ms: arranque suave (sin golpe inicial)");
+
+    // 14) Sustain corto: corta la voz mucho antes del final del sample
+    for (int i = 0; i < 12; ++i) { out.clear(); e2.process (out, empty, st); }
+    st = {};
+    st[0].sustainMs = 5.0f;
+    out.clear(); e2.process (out, note, st);
+    out.clear(); e2.process (out, empty, st);
+    CHECK (e2.getPadVoiceCount (0) == 0, "Sustain=5ms: la voz se corta antes del final");
+
+    // 15) Pan: a la izquierda el canal derecho queda en silencio
+    st = {};
+    st[0].pan = -1.0f;
+    out.clear(); e2.process (out, empty, st); // asienta la rampa de pan
+    out.clear(); e2.process (out, empty, st);
+    out.clear(); e2.process (out, note, st);
+    CHECK (peakCh (out, 0, 100, block) > 0.1f && peakCh (out, 1, 100, block) < 1.0e-4f,
+           "Pan=-1: suena solo por la izquierda");
+
+    st[0].pan = 1.0f;
+    for (int i = 0; i < 12; ++i) { out.clear(); e2.process (out, empty, st); }
+    out.clear(); e2.process (out, empty, st);
+    out.clear(); e2.process (out, note, st);
+    CHECK (peakCh (out, 1, 100, block) > 0.1f && peakCh (out, 0, 100, block) < 1.0e-4f,
+           "Pan=+1: suena solo por la derecha");
+
+    // ======================= ETAPA 3 =======================
+    SamplerEngine e3;
+    e3.prepare (sr);
+    std::array<PadSettings, SamplerEngine::numPads> s3;
+    auto longSine = makeSine (48000, sr, 220.0f); // 1 s
+    e3.postSample (0, longSine.get());
+    e3.postSample (1, longSine.get());
+    juce::MidiBuffer n0, n1;
+    n0.addEvent (juce::MidiMessage::noteOn (1, 36, 1.0f), 0);
+    n1.addEvent (juce::MidiMessage::noteOn (1, 37, 1.0f), 0);
+
+    // 16) Mute: el pad no dispara
+    s3[0].audible = false;
+    out.clear(); e3.process (out, n0, s3);
+    CHECK (e3.getPadVoiceCount (0) == 0 && e3.getPadTriggerCount (0) == 0, "Mute: el pad muteado no dispara");
+
+    // 17) Choke: pads 1 y 2 en el grupo 1 -> el segundo corta al primero
+    s3 = {};
+    s3[0].chokeGroup = 1;
+    s3[1].chokeGroup = 1;
+    out.clear(); e3.process (out, n0, s3);
+    CHECK (e3.getPadVoiceCount (0) == 1, "Choke: el pad 1 suena");
+    out.clear(); e3.process (out, n1, s3);
+    out.clear(); e3.process (out, empty, s3);
+    CHECK (e3.getPadVoiceCount (0) == 0 && e3.getPadVoiceCount (1) == 1, "Choke: el pad 2 corta al pad 1 del mismo grupo");
+
+    // 18) Sin grupo no se cortan entre si
+    s3 = {};
+    out.clear(); e3.process (out, n0, s3);
+    out.clear(); e3.process (out, n1, s3);
+    out.clear(); e3.process (out, empty, s3);
+    CHECK (e3.getPadVoiceCount (0) >= 1 && e3.getPadVoiceCount (1) >= 1, "Sin choke: ambos pads siguen sonando");
 
     std::printf (failures == 0 ? "\nTODOS LOS TESTS PASARON\n" : "\n%d TEST(S) FALLARON\n", failures);
     return failures == 0 ? 0 : 1;

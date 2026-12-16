@@ -6,8 +6,16 @@
 
 struct PadSettings
 {
-    float gain = 1.0f;      // lineal
-    float semitones = 0.0f; // transposición
+    float gain = 1.0f;       // lineal
+    float semitones = 0.0f;  // transposición
+    float pan = 0.0f;        // -1 (izq) .. +1 (der)
+    float startFrac = 0.0f;  // inicio de la región (0..1 del sample)
+    float endFrac = 1.0f;    // fin de la región (0..1 del sample)
+    float attackMs = 0.0f;   // fundido de entrada
+    float sustainMs = 0.0f;  // 0 = reproduce toda la región
+    bool reverse = false;
+    bool audible = true;     // false si el pad está muteado (o hay solos y no es uno de ellos)
+    int chokeGroup = 0;      // 0 = sin grupo; 1..8 = grupo de choke
 };
 
 // Motor del sampler: 16 pads, polifonía, MIDI sample-accurate.
@@ -62,7 +70,9 @@ private:
     std::array<SampleVoice, voiceSlots> voices;
     std::array<const SampleData*, numPads> padSample {};
     std::array<PadRamp, numPads> ramps;
-    std::array<float, numPads> prevGain {};
+    std::array<PadSettings, numPads> currentSettings;
+    std::array<float, numPads> prevGainL {};
+    std::array<float, numPads> prevGainR {};
     std::array<float, numPads> prevPitch {};
     bool rampsInitialised = false;
     uint64_t noteCounter = 0;

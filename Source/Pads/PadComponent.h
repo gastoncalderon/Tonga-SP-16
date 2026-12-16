@@ -20,6 +20,7 @@ public:
     void setInfo (const juce::String& sampleName, bool hasSample, bool isMissing);
     void setSelected (bool shouldBeSelected);
     void setActive (bool isActive);
+    void setFlags (bool isMuted, bool isSolo, int chokeGroupNumber);
 
     static bool isSupportedFile (const juce::File& f);
 
@@ -39,6 +40,8 @@ private:
     juce::String name;
     bool loaded = false, missing = false;
     bool selected = false, active = false, down = false, dragOver = false;
+    bool muted = false, solo = false;
+    int chokeGroup = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PadComponent)
 };

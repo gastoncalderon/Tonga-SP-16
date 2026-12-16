@@ -6,6 +6,20 @@ TongaLookAndFeel::TongaLookAndFeel()
     setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
     setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
     setColour (juce::Label::textColourId, TongaColours::text);
+    setColour (juce::TextButton::buttonColourId, TongaColours::panelLight);
+    setColour (juce::TextButton::buttonOnColourId, TongaColours::accent);
+    setColour (juce::TextButton::textColourOffId, TongaColours::text);
+    setColour (juce::TextButton::textColourOnId, juce::Colours::black);
+    setColour (juce::ComboBox::backgroundColourId, TongaColours::panelDark);
+    setColour (juce::ComboBox::textColourId, TongaColours::text);
+    setColour (juce::ComboBox::outlineColourId, TongaColours::panelLight);
+    setColour (juce::ComboBox::arrowColourId, TongaColours::accent);
+    setColour (juce::TextEditor::backgroundColourId, TongaColours::panelDark);
+    setColour (juce::TextEditor::textColourId, TongaColours::text);
+    setColour (juce::TextEditor::outlineColourId, TongaColours::panelLight);
+    setColour (juce::TextEditor::focusedOutlineColourId, TongaColours::accent);
+    setColour (juce::TextEditor::highlightColourId, TongaColours::accent.withAlpha (0.5f));
+    setColour (juce::CaretComponent::caretColourId, TongaColours::accent);
     setColour (juce::PopupMenu::backgroundColourId, TongaColours::panel);
     setColour (juce::PopupMenu::textColourId, TongaColours::text);
     setColour (juce::PopupMenu::highlightedBackgroundColourId, TongaColours::accent);
@@ -66,4 +80,33 @@ void TongaLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int wi
     const float s = std::sin (angle), c = std::cos (angle);
     g.setColour (TongaColours::accent);
     g.drawLine (centre.x + s * r1, centre.y - c * r1, centre.x + s * r2, centre.y - c * r2, 3.0f);
+}
+
+void TongaLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour&,
+                                             bool highlighted, bool down)
+{
+    const auto area = b.getLocalBounds().toFloat().reduced (1.0f);
+    const bool on = b.getToggleState();
+
+    auto base = on ? TongaColours::accent : TongaColours::panelLight;
+    if (down)             base = base.darker (0.3f);
+    else if (highlighted) base = base.brighter (0.12f);
+
+    g.setColour (juce::Colours::black.withAlpha (0.6f));
+    g.fillRoundedRectangle (area.translated (0.0f, 1.5f), 5.0f);
+    g.setGradientFill (juce::ColourGradient (base.brighter (0.15f), area.getX(), area.getY(),
+                                             base.darker (0.2f), area.getX(), area.getBottom(), false));
+    g.fillRoundedRectangle (area, 5.0f);
+    g.setColour (juce::Colours::black.withAlpha (0.6f));
+    g.drawRoundedRectangle (area, 5.0f, 1.0f);
+}
+
+juce::Font TongaLookAndFeel::getTextButtonFont (juce::TextButton&, int)
+{
+    return labelFont (13.0f);
+}
+
+juce::Font TongaLookAndFeel::getLabelFont (juce::Label&)
+{
+    return labelFont (12.0f, false);
 }

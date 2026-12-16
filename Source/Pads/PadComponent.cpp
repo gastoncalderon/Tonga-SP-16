@@ -35,6 +35,17 @@ void PadComponent::setActive (bool isActive)
     }
 }
 
+void PadComponent::setFlags (bool isMuted, bool isSolo, int chokeGroupNumber)
+{
+    if (muted != isMuted || solo != isSolo || chokeGroup != chokeGroupNumber)
+    {
+        muted = isMuted;
+        solo = isSolo;
+        chokeGroup = chokeGroupNumber;
+        repaint();
+    }
+}
+
 bool PadComponent::isSupportedFile (const juce::File& f)
 {
     return f.hasFileExtension ("wav;aif;aiff");
@@ -67,6 +78,12 @@ void PadComponent::paint (juce::Graphics& g)
         g.fillRoundedRectangle (body, 7.0f);
     }
 
+    if (muted)
+    {
+        g.setColour (juce::Colours::black.withAlpha (0.45f));
+        g.fillRoundedRectangle (body, 7.0f);
+    }
+
     g.setColour (selected ? TongaColours::accent : juce::Colours::black.withAlpha (0.55f));
     g.drawRoundedRectangle (body, 7.0f, selected ? 2.0f : 1.0f);
 
@@ -75,6 +92,22 @@ void PadComponent::paint (juce::Graphics& g)
     g.setFont (TongaLookAndFeel::monoFont (15.0f, true));
     g.drawText (juce::String (index + 1).paddedLeft ('0', 2),
                 body.reduced (8.0f, 6.0f).withHeight (18.0f).toNearestInt(), juce::Justification::topLeft);
+
+    // Etiquetas de estado (mute / solo / choke)
+    {
+        juce::String tags;
+        if (muted)          tags << "MUTE ";
+        if (solo)           tags << "SOLO ";
+        if (chokeGroup > 0) tags << "CH" << juce::String (chokeGroup);
+
+        if (tags.isNotEmpty())
+        {
+            g.setColour (muted ? TongaColours::led : TongaColours::accent);
+            g.setFont (TongaLookAndFeel::monoFont (11.0f, true));
+            g.drawText (tags.trim(), body.reduced (8.0f, 6.0f).withHeight (18.0f).withTrimmedRight (22.0f).toNearestInt(),
+                        juce::Justification::topRight);
+        }
+    }
 
     // LED de actividad
     const auto ledArea = juce::Rectangle<float> (10.0f, 10.0f).withCentre ({ body.getRight() - 15.0f, body.getY() + 15.0f });

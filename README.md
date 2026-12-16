@@ -4,8 +4,10 @@ Sampler virtual de 16 pads en formato **VST3** para Windows, pensado para boom b
 drumless, jazz rap, soul, lofi y electrónica. Combina el flujo de trabajo de samplers clásicos
 (SP-1200 / MPC) con una implementación moderna, y tiene identidad visual propia.
 
-> **Estado: versión 0.1 (Etapa 1).** Ya carga samples, los reproduce con polifonía y se toca por
-> clic o por MIDI. Las etapas siguientes (edición de waveform, bancos, kits, DSP) están pendientes.
+> **Estado: versión 0.3 (Etapa 3).** Carga samples, los reproduce con polifonía, se toca por clic o
+> MIDI y ahora se edita de forma no destructiva (waveform, Start/End, Attack, Sustain, Pan, Reverse).
+> Ahora también tiene bancos A/B, mute, solo, choke groups, nombres editables y kits.
+> Las etapas siguientes (DSP, interfaz definitiva) están pendientes.
 
 ## Tecnologías
 
@@ -33,8 +35,11 @@ TONGA-SP16/
 │   ├── Pads/PadComponent.h/.cpp     Pad: clic, drag & drop, LED de actividad
 │   └── UI/
 │       ├── KnobComponent.h/.cpp     Perilla enlazada a un parámetro
-│       └── TongaLookAndFeel.h/.cpp  Estilo visual (colores, perillas)
-└── Tests/EngineTest.cpp             Test de consola del motor (opcional)
+│       ├── WaveformComponent.h/.cpp Waveform con marcadores Start/End, zoom y preescucha
+│       └── TongaLookAndFeel.h/.cpp  Estilo visual (colores, perillas, botones)
+└── Tests/
+    ├── EngineTest.cpp               Test de consola del motor (opcional)
+    └── EditorSnapshot.cpp           Genera una captura PNG del editor (opcional)
 ```
 
 ## Cómo descargar el proyecto
@@ -117,13 +122,32 @@ C:\Program Files\Common Files\VST3\
 - **Cargar un sample**: arrastrá un `.wav` / `.aif` / `.aiff` sobre un pad, o clic derecho →
   *Load sample…*.
 - **Tocar**: clic en el pad (más abajo en el pad = más fuerte) o MIDI.
-- **LEVEL / PITCH**: perillas del pad seleccionado (borde naranja). Doble clic = valor por defecto.
+- **Pad seleccionado** (borde naranja): sus controles son LEVEL, PITCH, PAN, ATTACK, SUSTAIN y REVERSE.
+  Doble clic en una perilla = valor por defecto.
+- **Waveform**:
+  - Arrastrá los **marcadores naranjas** para fijar **Start** y **End** (no destructivo: el archivo no se modifica).
+  - **Rueda del mouse** = zoom; con zoom, arrastrá en la waveform para desplazarte; doble clic = zoom completo.
+  - **Clic simple** sobre la waveform = preescucha (dispara el pad).
+- **ATTACK**: fundido de entrada (0 a 2000 ms).
+- **SUSTAIN**: tiempo que suena el sample antes de cortarse con un fundido corto
+  (`FULL` = suena completo, 5 ms a 5 s).
+- **PAN**: panorama con ley de potencia constante.
+- **REVERSE**: reproduce la región Start–End al revés.
 - **MASTER**: volumen general.
+- **BANK A / BANK B**: muestran los pads 1–8 / 9–16. El MIDI no cambia: C1–D#2 siempre toca los 16 pads.
+- **MUTE / SOLO**: por pad (si hay algún solo, solo suenan los pads en solo). Un pad muteado no dispara.
+- **CHOKE**: grupos 1–8. Al tocar un pad, se cortan (con fundido corto) los demás pads del mismo grupo
+  (típico para hi-hat abierto / cerrado). `OFF` = sin grupo.
+- **NAME**: nombre editable del pad (Enter para confirmar). Si lo dejás vacío vuelve a usar el nombre del archivo.
+- **SAVE KIT / LOAD KIT**: guardan / cargan un archivo `.tongakit` con los parámetros y nombres de los 16 pads.
+  Al guardar, los samples se **copian a una carpeta `<nombre>_samples` junto al kit**, así el kit se puede
+  mover a otra PC. Al cargar se busca primero esa copia y después la ruta original; si un archivo falta,
+  ese pad queda marcado `MISSING` y el resto del kit carga igual.
 - Los parámetros son automatizables desde el DAW (`Pad N Level`, `Pad N Pitch`, `Master Volume`).
 - Los samples se guardan en el proyecto **por ruta de archivo**. Si el archivo falta al abrir el
   proyecto, el pad muestra `MISSING` y el resto del estado se recupera igual.
 
-## Funciones implementadas (Etapa 1)
+## Funciones implementadas (Etapas 1 y 2)
 
 - 16 pads independientes, polifonía (hasta 32 voces con robo de voz suave).
 - Carga de WAV y AIFF (mono/estéreo, cualquier frecuencia de muestreo, hasta 120 s por sample).
@@ -134,11 +158,12 @@ C:\Program Files\Common Files\VST3\
 - Guardado/recuperación del estado del plugin con las rutas de los samples.
 - Indicador de actividad por pad (LED) y pantalla LCD con información del pad seleccionado.
 - Sin operaciones de disco ni asignaciones de memoria en el hilo de audio.
+- **Etapa 3**: bancos A/B, mute, solo, choke groups (8), nombres editables, guardar/cargar kits.
+- **Etapa 2**: waveform con zoom, marcadores Start/End arrastrables, preescucha, Attack, Sustain,
+  Pan, Reverse y controles individuales por pad (todos automatizables y guardados con el proyecto).
 
 ## Pendiente (próximas etapas)
 
-- **Etapa 2**: waveform, Start/End, Attack, Sustain, Pan, Reverse, zoom y preescucha.
-- **Etapa 3**: bancos A/B, Mute, Solo, choke groups, nombres editables, guardar/cargar kits.
 - **Etapa 4**: módulos DSP (filtros, saturación, bitcrusher, reducción de sample rate,
   transient shaper, time stretching, carácter SP, efectos globales y por pad).
 - **Etapa 5**: interfaz definitiva.
@@ -148,21 +173,30 @@ C:\Program Files\Common Files\VST3\
 | Qué | Estado |
 |---|---|
 | Compilación del plugin VST3 en **Linux** (g++ 13, JUCE 8.0.12, Release) | ✅ Compila sin errores ni warnings propios |
-| Test de consola del motor de audio (`Tests/EngineTest.cpp`, 18 comprobaciones) | ✅ Pasan |
-| Compilación en **Windows / Visual Studio 2022 / GitHub Actions** | ⚠️ **No verificada** (no hay Windows en el entorno de desarrollo) |
-| Carga en **FL Studio** y prueba con audio real | ⚠️ **No verificada** |
-| Aspecto de la interfaz | ⚠️ **No visto en pantalla** (no se pudo abrir la GUI) |
+| Test de consola del motor de audio (`Tests/EngineTest.cpp`, 31 comprobaciones) | ✅ Pasan |
+| pluginval nivel 5 en Linux | ✅ SUCCESS hasta la Etapa 2; **no se corrió en la Etapa 3** |
+| Compilación en Windows con GitHub Actions y carga en FL Studio 2024 (Etapa 1) | ✅ Confirmado por el usuario |
+| Etapas 2 y 3 en Windows / FL Studio | ⚠️ Pendiente de confirmar |
+| Interfaz de la Etapa 3 (banco, kits, nombres) | ⚠️ Compila en Linux, no se vio en pantalla |
+| Aspecto de la interfaz | ✅ Captura generada en Linux (`Tests/EditorSnapshot.cpp`); falta verlo en Windows |
 
 Ejecutar el test del motor: `cmake -S . -B build -DTONGA_BUILD_TESTS=ON`, compilar el target
 `TongaEngineTest` y ejecutarlo.
 
+**Nota para equipos con gráficos integrados:** el editor fuerza el render por software en Windows
+(JUCE 8 usa Direct2D por defecto y puede colgarse en GPUs/drivers viejos).
+
 ## Errores / limitaciones conocidas
 
+- Cargar un kit carga los samples en el hilo de la interfaz: con 16 samples grandes puede tardar unos segundos.
+- Mute y solo se guardan con el proyecto y con los kits.
 - La carga de un sample se hace en el hilo de la interfaz: un archivo muy largo puede congelar
   la ventana un instante.
 - Los samples son *one-shot*: el note-off MIDI no corta el sonido (llega con Attack/Sustain y
   choke groups en las etapas siguientes).
-- Mover la perilla de pitch afecta también a las voces que ya están sonando.
+- Mover la perilla de pitch afecta también a las voces que ya están sonando. Start, End, Reverse,
+  Attack y Sustain se aplican al **disparar** cada nota (no cambian una nota que ya suena).
+- El zoom de la waveform es solo visual y vuelve a completo al cambiar de pad o de sample.
 - No hay salida por pad separada: todo sale por una salida estéreo.
 - Las rutas de los samples son absolutas: si movés el proyecto a otra PC, hay que volver a cargarlos.
 - No hay limitador: con muchos pads a la vez se puede saturar (bajá MASTER).

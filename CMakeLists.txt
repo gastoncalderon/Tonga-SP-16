@@ -68,6 +68,8 @@ target_sources(TongaSP16 PRIVATE
     Source/UI/TongaLookAndFeel.cpp
     Source/UI/KnobComponent.h
     Source/UI/KnobComponent.cpp
+    Source/UI/WaveformComponent.h
+    Source/UI/WaveformComponent.cpp
 )
 
 target_include_directories(TongaSP16 PRIVATE Source)
@@ -115,4 +117,35 @@ if(TONGA_BUILD_TESTS)
         PRIVATE juce::juce_audio_utils
         PUBLIC  juce::juce_recommended_config_flags juce::juce_recommended_warning_flags
     )
+
+    # Captura PNG del editor (para revisar el diseño sin abrir un DAW)
+    juce_add_console_app(TongaEditorSnapshot PRODUCT_NAME "TongaEditorSnapshot")
+
+    target_sources(TongaEditorSnapshot PRIVATE
+        Tests/EditorSnapshot.cpp
+        Source/PluginProcessor.cpp
+        Source/PluginEditor.cpp
+        Source/Engine/SampleData.cpp
+        Source/Engine/SampleVoice.cpp
+        Source/Engine/SamplerEngine.cpp
+        Source/Pads/PadComponent.cpp
+        Source/UI/TongaLookAndFeel.cpp
+        Source/UI/KnobComponent.cpp
+        Source/UI/WaveformComponent.cpp
+    )
+
+    target_include_directories(TongaEditorSnapshot PRIVATE Source)
+
+    target_compile_definitions(TongaEditorSnapshot PRIVATE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+        JUCE_MODAL_LOOPS_PERMITTED=1
+    )
+
+    target_link_libraries(TongaEditorSnapshot
+        PRIVATE juce::juce_audio_utils
+        PUBLIC  juce::juce_recommended_config_flags
+    )
+
+    # El procesador define createPluginFilter() para el wrapper VST3; en este ejecutable no hace falta.
 endif()
