@@ -1,0 +1,17 @@
+# Carpetas de compilación
+build/
+out/
+cmake-build-*/
+.vs/
+.vscode/
+*.user
+*.suo
+
+# JUCE descargado a mano
+JUCE/
+
+# Temporales
+*.log
+Thumbs.db
+.DS_Store
+dist/
