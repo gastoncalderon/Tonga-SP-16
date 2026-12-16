@@ -25,13 +25,34 @@ jobs:
         run: |
           $vst = Get-ChildItem -Path build -Recurse -Directory -Filter "*.vst3" | Select-Object -First 1
           if (-not $vst) { throw "No se encontró el bundle .vst3 compilado" }
+          Write-Host "VST3 encontrado: $($vst.FullName)"
+          Get-ChildItem -Path $vst.FullName -Recurse | Select-Object FullName, Length, LastWriteTime
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           Copy-Item -Path $vst.FullName -Destination dist -Recurse
           Compress-Archive -Path "dist/*" -DestinationPath "TONGA-SP-16-VST3-Windows.zip"
 
-      - name: Publicar el artefacto
+      - name: Validar con pluginval
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip" -OutFile pv.zip
+          Expand-Archive pv.zip -DestinationPath pv
+          $vst = (Get-ChildItem -Path dist -Directory -Filter "*.vst3" | Select-Object -First 1).FullName
+          & .\pv\pluginval.exe --strictness-level 5 --timeout-ms 120000 --validate $vst *> pluginval-log.txt
+          Write-Host "pluginval exit code: $LASTEXITCODE"
+          Get-Content pluginval-log.txt -Tail 40
+
+      - name: Publicar el VST3
         uses: actions/upload-artifact@v4
         with:
-          name: TONGA-SP-16-VST3-Windows
+          name: TONGA-SP-16-VST3-Windows-build${{ github.run_number }}
           path: TONGA-SP-16-VST3-Windows.zip
           if-no-files-found: error
+
+      - name: Publicar el log de pluginval
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pluginval-log-build${{ github.run_number }}
+          path: pluginval-log.txt
+          if-no-files-found: ignore
