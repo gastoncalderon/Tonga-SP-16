@@ -63,6 +63,24 @@ TongaEditor::~TongaEditor()
 }
 
 // ---------------------------------------------------------------------------
+// Render por software
+// JUCE 8 dibuja en Windows con Direct2D (GPU) por defecto. En equipos con gráficos
+// integrados o drivers viejos eso puede colgar o cerrar el host, así que usamos
+// el renderer por software (motor 0), que es el más compatible.
+// ---------------------------------------------------------------------------
+void TongaEditor::forceSoftwareRenderer()
+{
+   #if JUCE_WINDOWS
+    if (auto* peer = getPeer())
+        if (peer->getCurrentRenderingEngine() != 0)
+            peer->setCurrentRenderingEngine (0);
+   #endif
+}
+
+void TongaEditor::parentHierarchyChanged() { forceSoftwareRenderer(); }
+void TongaEditor::visibilityChanged()      { forceSoftwareRenderer(); }
+
+// ---------------------------------------------------------------------------
 // Layout
 // ---------------------------------------------------------------------------
 juce::Rectangle<int> TongaEditor::getLcdBounds() const        { return { 330, 18, editorW - 330 - 24, 76 }; }
@@ -260,6 +278,8 @@ void TongaEditor::updateLcd()
 
 void TongaEditor::timerCallback()
 {
+    forceSoftwareRenderer();
+
     auto& engine = processor.getEngine();
 
     for (int i = 0; i < TongaProcessor::numPads; ++i)

@@ -15,9 +15,12 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    void parentHierarchyChanged() override;
+    void visibilityChanged() override;
 
 private:
     void timerCallback() override;
+    void forceSoftwareRenderer();
 
     void selectPad (int pad);
     void loadFileIntoPad (int pad, const juce::File& file);
