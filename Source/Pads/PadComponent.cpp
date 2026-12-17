@@ -106,7 +106,7 @@ void PadComponent::paint (juce::Graphics& g)
     // Número
     g.setColour (TongaColours::text);
     g.setFont (TongaLookAndFeel::monoFont (compact ? 12.0f : 15.0f, true));
-    g.drawText (juce::String (index + 1),
+    g.drawText (juce::String ((index % 16) + 1),
                 body.reduced (8.0f, 6.0f).withHeight (18.0f).toNearestInt(), juce::Justification::topLeft);
 
     // Etiquetas de estado (mute / solo / choke)

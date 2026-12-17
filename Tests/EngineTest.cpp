@@ -77,9 +77,9 @@ int main()
     CHECK (engine.getPadVoiceCount (0) == 1, "1 voz activa en el pad 1");
     CHECK (engine.getPadTriggerCount (0) == 1, "contador de disparos = 1");
 
-    // 3) La nota 36 es pad 1 y 51 es pad 16; 52 no hace nada
+    // 3) La nota 36 es el pad 1 y 67 el pad 32; 68 no hace nada
     juce::MidiBuffer m2;
-    m2.addEvent (juce::MidiMessage::noteOn (1, 52, 1.0f), 0);
+    m2.addEvent (juce::MidiMessage::noteOn (1, 68, 1.0f), 0);
     out.clear();
     engine.process (out, m2, settings);
     CHECK (engine.getPadTriggerCount (0) == 1, "nota fuera de rango se ignora");

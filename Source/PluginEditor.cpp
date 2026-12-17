@@ -93,7 +93,7 @@ TongaEditor::TongaEditor (TongaProcessor& p)
         addAndMakeVisible (*k);
 
     // --- DATA: selecciona el pad ---
-    dataKnob.setRange (0.0, 15.0, 1.0);
+    dataKnob.setRange (0.0, (double) (TongaProcessor::numPads - 1), 1.0);
     dataKnob.setRotaryParameters (juce::degreesToRadians (225.0f), juce::degreesToRadians (495.0f), true);
     dataKnob.setMouseDragSensitivity (240);
     dataKnob.onValueChange = [this] { if (! updatingData) selectPad ((int) dataKnob.getValue()); };
@@ -259,7 +259,10 @@ void TongaEditor::resized()
         if (pads[(size_t) i] == nullptr)
             return;
 
-        pads[(size_t) i]->setBounds (20 + (i % 4) * 86, 126 + (3 - i / 4) * 86, 78, 78);
+        {
+            const int local = i % SamplerEngine::padsPerBank; // posición dentro del banco
+            pads[(size_t) i]->setBounds (20 + (local % 4) * 86, 126 + (3 - local / 4) * 86, 78, 78);
+        }
     }
 
     bankAButton.setBounds (24, 80, 44, 34);
@@ -543,8 +546,8 @@ void TongaEditor::selectPad (int pad)
 {
     selectedPad = juce::jlimit (0, TongaProcessor::numPads - 1, pad);
 
-    if (selectedPad / 8 != currentBank)
-        setBank (selectedPad / 8);
+    if (selectedPad / SamplerEngine::padsPerBank != currentBank)
+        setBank (selectedPad / SamplerEngine::padsPerBank);
 
     for (int i = 0; i < TongaProcessor::numPads; ++i)
         pads[(size_t) i]->setSelected (i == selectedPad);
@@ -592,15 +595,15 @@ void TongaEditor::setBank (int bank)
 {
     currentBank = juce::jlimit (0, 1, bank);
 
-    // Los dos bancos siguen tocándose (MIDI y clic); el inactivo se ve atenuado.
+    // Cada banco tiene 16 pads propios: se muestra solo el banco activo (los dos suenan por MIDI).
     for (int i = 0; i < TongaProcessor::numPads; ++i)
-        pads[(size_t) i]->setDimmed (i / 8 != currentBank);
+        pads[(size_t) i]->setVisible (i / SamplerEngine::padsPerBank == currentBank);
 
     bankAButton.setToggleState (currentBank == 0, juce::dontSendNotification);
     bankBButton.setToggleState (currentBank == 1, juce::dontSendNotification);
 
-    if (selectedPad / 8 != currentBank)
-        selectPad (currentBank * 8);
+    if (selectedPad / SamplerEngine::padsPerBank != currentBank)
+        selectPad (currentBank * SamplerEngine::padsPerBank);
 }
 
 void TongaEditor::setPage (int page)
@@ -749,11 +752,11 @@ void TongaEditor::updateLcd()
     auto value = [&] (const juce::String& id) { return (double) apvts.getRawParameterValue (id)->load(); };
     auto onOff = [] (double v) { return v >= 0.5 ? "ON" : "OFF"; };
 
-    const auto padNum = juce::String (selectedPad + 1).paddedLeft ('0', 2);
+    const auto padNum = juce::String ((selectedPad % SamplerEngine::padsPerBank) + 1).paddedLeft ('0', 2);
     const auto kit = processor.getKitName();
 
     LcdText t;
-    t.header = "PAD: " + padNum + "   BANK: " + (selectedPad < 8 ? "A" : "B") + "   KIT: "
+    t.header = "PAD: " + padNum + "   BANK: " + (selectedPad < SamplerEngine::padsPerBank ? "A" : "B") + "   KIT: "
                + (kit.isEmpty() ? juce::String ("-") : kit.toUpperCase());
 
     if (info.loaded)       t.name = info.name.toUpperCase();

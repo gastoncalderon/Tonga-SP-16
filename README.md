@@ -1,6 +1,6 @@
 # TONGA SP-16
 
-Sampler virtual de 16 pads en formato **VST3** para Windows, pensado para boom bap, hip-hop,
+Sampler virtual de 32 pads (2 bancos de 16) en formato **VST3** para Windows, pensado para boom bap, hip-hop,
 drumless, jazz rap, soul, lofi y electrónica. Combina el flujo de trabajo de samplers clásicos
 (SP-1200 / MPC) con una implementación moderna, y tiene identidad visual propia.
 
@@ -121,7 +121,8 @@ C:\Program Files\Common Files\VST3\
 ## Cómo probar la entrada MIDI
 
 - Cargá un sample en un pad y abrí el **Piano Roll** del canal de TONGA SP-16.
-- Los pads responden a las notas **C1 (36) a D#2 (51)**: C1 = pad 1 … D#2 = pad 16.
+- **Banco A**: notas **C1 (36) a D#2 (51)** = pads A1 … A16.
+- **Banco B**: notas **E2 (52) a G3 (67)** = pads B1 … B16.
 - Los pads se iluminan al recibir una nota. La velocidad MIDI controla el volumen.
 - También funciona con un teclado/controlador MIDI conectado a FL Studio.
 
@@ -132,9 +133,9 @@ La ventana mide 960 x 640 px.
 - **Pads** (grilla 4 x 4, el pad 1 abajo a la izquierda): clic para tocar (más abajo en el pad = más fuerte),
   arrastrá un `.wav` / `.aif` / `.aiff` encima para cargarlo, clic derecho para *Load sample…* / *Clear pad*.
   El pad seleccionado tiene borde naranja y es el que editan todos los controles.
-- **BANK SELECT A / B**: el banco activo son los pads 1–8 (A) o 9–16 (B); el otro se ve atenuado pero se
-  sigue pudiendo tocar. Elegir un banco selecciona su primer pad.
-- **DATA** (perilla grande): gira para elegir el pad seleccionado (1 a 16).
+- **BANK SELECT A / B**: cada banco tiene sus propios 16 pads (32 en total). La grilla muestra el banco
+  activo; los dos suenan siempre por MIDI. Elegir un banco selecciona su primer pad.
+- **DATA** (perilla grande): gira para elegir el pad seleccionado (recorre los 32 pads y cambia de banco solo).
 - **LCD** (pantalla verde) con tres páginas, elegidas con los botones debajo (el LED verde marca la activa):
   - **SAMPLE**: nombre del pad, waveform y tiempos de Start / End.
     Arrastrá los marcadores para fijar **Start** y **End** (no destructivo), **rueda del mouse** = zoom,
@@ -156,7 +157,7 @@ La ventana mide 960 x 640 px.
   - **NAME**: nombre editable del pad (Enter confirma; vacío = nombre del archivo).
   - **CHOKE 1–8**: los pads con el mismo número se cortan entre sí (clic otra vez = sin grupo).
   - **REVERSE / MUTE / SOLO** del pad seleccionado.
-  - **SAVE KIT / LOAD KIT**: archivos `.tongakit` con los parámetros y nombres de los 16 pads. Al guardar,
+  - **SAVE KIT / LOAD KIT**: archivos `.tongakit` con los parámetros y nombres de los 32 pads. Al guardar,
     los samples se copian a una carpeta `<nombre>_samples` junto al kit, así se puede mover de PC. Al cargar,
     se busca primero esa copia y después la ruta original; si falta un archivo, ese pad queda `MISSING` y el
     resto carga igual.
@@ -166,7 +167,7 @@ La ventana mide 960 x 640 px.
 
 ## Funciones implementadas (Etapas 1 y 2)
 
-- 16 pads independientes, polifonía (hasta 32 voces con robo de voz suave).
+- 32 pads independientes (2 bancos de 16), polifonía (hasta 32 voces con robo de voz suave).
 - Carga de WAV y AIFF (mono/estéreo, cualquier frecuencia de muestreo, hasta 120 s por sample).
 - Drag & drop, clic derecho (cargar / vaciar pad).
 - Disparo por clic y por MIDI (sample-accurate, con velocidad).
@@ -175,6 +176,7 @@ La ventana mide 960 x 640 px.
 - Guardado/recuperación del estado del plugin con las rutas de los samples.
 - Indicador de actividad por pad (LED) y pantalla LCD con información del pad seleccionado.
 - Sin operaciones de disco ni asignaciones de memoria en el hilo de audio.
+- **Bancos A/B con 16 pads cada uno** (32 pads). Los kits y proyectos anteriores siguen abriendo: sus 16 pads pasan al banco A.
 - **Etapa 5a**: interfaz nueva (panel metálico, LCD con páginas SAMPLE / EDIT / FX, bloques de perillas,
   fader master con medidor, perilla DATA).
 - **Etapa 4**: filtro LPF/HPF con resonancia, saturación, bitcrusher y reducción de sample rate,

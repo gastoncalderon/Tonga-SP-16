@@ -21,7 +21,7 @@ struct PadSettings
     PadFxParams fx;          // efectos por pad (filtro, saturación, crusher, transient shaper)
 };
 
-// Motor del sampler: 16 pads, polifonía, MIDI sample-accurate y efectos por pad.
+// Motor del sampler: 32 pads (2 bancos de 16), polifonía, MIDI sample-accurate y efectos por pad.
 //
 // Hilos:
 //  - postSample()           -> hilo de mensajes (cola sin bloqueo hacia audio)
@@ -30,8 +30,9 @@ struct PadSettings
 class SamplerEngine
 {
 public:
-    static constexpr int numPads = 16;
-    static constexpr int firstMidiNote = 36; // C1 = pad 1 ... D#2 = pad 16
+    static constexpr int numPads = 32;       // 2 bancos de 16 pads
+    static constexpr int padsPerBank = 16;
+    static constexpr int firstMidiNote = 36; // C1 (36) = pad A1 ... D#2 (51) = A16, E2 (52) = B1 ... G3 (67) = B16
     static constexpr int maxVoices = 32;     // polifonía máxima "audible"
     static constexpr int voiceSlots = 64;    // espacio extra para voces en fundido
 
