@@ -19,6 +19,9 @@ public:
                     juce::RangedAudioParameter* startParameter,
                     juce::RangedAudioParameter* endParameter);
 
+    // En modo LCD no dibuja fondo: se ve sobre la pantalla verde del editor.
+    void setLcdStyle (bool shouldUseLcdStyle) { lcdStyle = shouldUseLcdStyle; repaint(); }
+
     const SampleData* getSampleData() const noexcept { return sample.get(); }
 
     // Se llama desde el timer del editor: repinta si cambiaron Start / End (p. ej. por automatización).
@@ -61,6 +64,7 @@ private:
     double panViewStartAtDown = 0.0;
     bool moved = false;
     float lastStart = -1.0f, lastEnd = -1.0f;
+    bool lcdStyle = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (WaveformComponent)
 };

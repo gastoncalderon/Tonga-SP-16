@@ -14,6 +14,7 @@ namespace TongaColours
     const juce::Colour textDim     { 0xff7d828c };
     const juce::Colour lcdBack     { 0xffa7b88a };
     const juce::Colour lcdText     { 0xff1c2612 };
+    const juce::Colour green       { 0xff7bd34b };
 }
 
 // Perillas estilo hardware: cuerpo metálico oscuro con marca naranja.
@@ -24,6 +25,9 @@ public:
 
     void drawRotarySlider (juce::Graphics&, int x, int y, int width, int height, float sliderPos,
                            float rotaryStartAngle, float rotaryEndAngle, juce::Slider&) override;
+
+    void drawLinearSlider (juce::Graphics&, int x, int y, int width, int height, float sliderPos,
+                           float minSliderPos, float maxSliderPos, juce::Slider::SliderStyle, juce::Slider&) override;
 
     void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour& backgroundColour,
                                bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) override;

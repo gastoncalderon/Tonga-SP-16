@@ -62,6 +62,16 @@ target_sources(TongaSP16 PRIVATE
     Source/Engine/SampleVoice.cpp
     Source/Engine/SamplerEngine.h
     Source/Engine/SamplerEngine.cpp
+    Source/DSP/FilterProcessor.h
+    Source/DSP/FilterProcessor.cpp
+    Source/DSP/TransientShaper.h
+    Source/DSP/TransientShaper.cpp
+    Source/DSP/Crusher.h
+    Source/DSP/Crusher.cpp
+    Source/DSP/PadFx.h
+    Source/DSP/PadFx.cpp
+    Source/DSP/SpCharacter.h
+    Source/DSP/SpCharacter.cpp
     Source/Pads/PadComponent.h
     Source/Pads/PadComponent.cpp
     Source/UI/TongaLookAndFeel.h
@@ -70,6 +80,8 @@ target_sources(TongaSP16 PRIVATE
     Source/UI/KnobComponent.cpp
     Source/UI/WaveformComponent.h
     Source/UI/WaveformComponent.cpp
+    Source/UI/MeterComponent.h
+    Source/UI/MeterComponent.cpp
 )
 
 target_include_directories(TongaSP16 PRIVATE Source)
@@ -104,6 +116,11 @@ if(TONGA_BUILD_TESTS)
         Source/Engine/SampleData.cpp
         Source/Engine/SampleVoice.cpp
         Source/Engine/SamplerEngine.cpp
+        Source/DSP/FilterProcessor.cpp
+        Source/DSP/TransientShaper.cpp
+        Source/DSP/Crusher.cpp
+        Source/DSP/PadFx.cpp
+        Source/DSP/SpCharacter.cpp
     )
 
     target_include_directories(TongaEngineTest PRIVATE Source)
@@ -128,10 +145,16 @@ if(TONGA_BUILD_TESTS)
         Source/Engine/SampleData.cpp
         Source/Engine/SampleVoice.cpp
         Source/Engine/SamplerEngine.cpp
+        Source/DSP/FilterProcessor.cpp
+        Source/DSP/TransientShaper.cpp
+        Source/DSP/Crusher.cpp
+        Source/DSP/PadFx.cpp
+        Source/DSP/SpCharacter.cpp
         Source/Pads/PadComponent.cpp
         Source/UI/TongaLookAndFeel.cpp
         Source/UI/KnobComponent.cpp
         Source/UI/WaveformComponent.cpp
+        Source/UI/MeterComponent.cpp
     )
 
     target_include_directories(TongaEditorSnapshot PRIVATE Source)

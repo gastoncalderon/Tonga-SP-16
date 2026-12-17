@@ -4,14 +4,14 @@
 KnobComponent::KnobComponent (const juce::String& labelText, Formatter valueFormatter)
     : formatter (std::move (valueFormatter))
 {
-    slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 90, 18);
+    slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 90, 16);
     slider.setRotaryParameters (juce::degreesToRadians (225.0f), juce::degreesToRadians (495.0f), true);
     slider.setMouseDragSensitivity (180);
     addAndMakeVisible (slider);
 
     label.setText (labelText, juce::dontSendNotification);
     label.setJustificationType (juce::Justification::centred);
-    label.setFont (TongaLookAndFeel::labelFont (13.0f));
+    label.setFont (TongaLookAndFeel::labelFont (11.5f));
     label.setColour (juce::Label::textColourId, TongaColours::text);
     addAndMakeVisible (label);
 }
@@ -34,7 +34,7 @@ void KnobComponent::attachTo (juce::AudioProcessorValueTreeState& apvts, const j
 void KnobComponent::resized()
 {
     auto b = getLocalBounds();
-    label.setBounds (b.removeFromTop (18));
-    slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, juce::jmax (40, getWidth()), 18);
+    label.setBounds (b.removeFromTop (14));
+    slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, juce::jmax (40, getWidth()), 16);
     slider.setBounds (b);
 }

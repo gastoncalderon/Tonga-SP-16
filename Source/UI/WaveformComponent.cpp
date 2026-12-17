@@ -107,16 +107,23 @@ void WaveformComponent::rebuildPeaks()
 void WaveformComponent::paint (juce::Graphics& g)
 {
     const auto outer = getLocalBounds().toFloat();
-    g.setColour (TongaColours::panelDark);
-    g.fillRoundedRectangle (outer, 6.0f);
-    g.setColour (juce::Colours::black.withAlpha (0.6f));
-    g.drawRoundedRectangle (outer, 6.0f, 1.0f);
+
+    if (! lcdStyle)
+    {
+        g.setColour (TongaColours::panelDark);
+        g.fillRoundedRectangle (outer, 6.0f);
+        g.setColour (juce::Colours::black.withAlpha (0.6f));
+        g.drawRoundedRectangle (outer, 6.0f, 1.0f);
+    }
+
+    const auto waveColour = lcdStyle ? TongaColours::lcdText : TongaColours::lcdBack;
+    const auto markerColour = lcdStyle ? TongaColours::lcdText : TongaColours::accent;
 
     const auto area = getWaveArea();
 
     if (sample == nullptr)
     {
-        g.setColour (TongaColours::textDim);
+        g.setColour (lcdStyle ? TongaColours::lcdText.withAlpha (0.6f) : TongaColours::textDim);
         g.setFont (TongaLookAndFeel::monoFont (12.0f));
         g.drawText ("NO SAMPLE - DROP A WAV / AIFF ON THE PAD", area, juce::Justification::centred);
         return;
@@ -128,11 +135,11 @@ void WaveformComponent::paint (juce::Graphics& g)
     const float midY = (float) area.getCentreY();
     const float halfH = (float) area.getHeight() * 0.5f - 2.0f;
 
-    g.setColour (TongaColours::textDim.withAlpha (0.5f));
+    g.setColour ((lcdStyle ? TongaColours::lcdText : TongaColours::textDim).withAlpha (0.4f));
     g.drawHorizontalLine ((int) midY, (float) area.getX(), (float) area.getRight());
 
     // Waveform
-    g.setColour (TongaColours::lcdBack);
+    g.setColour (waveColour);
     for (int x = 0; x < (int) peaks.size(); ++x)
     {
         const float top = midY - juce::jlimit (-1.0f, 1.0f, peaks[(size_t) x].second) * halfH;
@@ -144,7 +151,7 @@ void WaveformComponent::paint (juce::Graphics& g)
     const float sx = (float) juce::jlimit ((double) area.getX(), (double) area.getRight(), fracToX (getStart()));
     const float ex = (float) juce::jlimit ((double) area.getX(), (double) area.getRight(), fracToX (getEnd()));
 
-    g.setColour (juce::Colours::black.withAlpha (0.55f));
+    g.setColour (lcdStyle ? TongaColours::lcdBack.withAlpha (0.72f) : juce::Colours::black.withAlpha (0.55f));
     g.fillRect ((float) area.getX(), (float) area.getY(), sx - (float) area.getX(), (float) area.getHeight());
     g.fillRect (ex, (float) area.getY(), (float) area.getRight() - ex, (float) area.getHeight());
 
@@ -156,7 +163,7 @@ void WaveformComponent::paint (juce::Graphics& g)
         if (x < (float) area.getX() - 1.0f || x > (float) area.getRight() + 1.0f)
             return;
 
-        g.setColour (TongaColours::accent);
+        g.setColour (markerColour);
         g.fillRect (x - 1.0f, (float) area.getY(), 2.0f, (float) area.getHeight());
 
         juce::Path handle;

@@ -35,6 +35,15 @@ void PadComponent::setActive (bool isActive)
     }
 }
 
+void PadComponent::setDimmed (bool shouldBeDimmed)
+{
+    if (dimmed != shouldBeDimmed)
+    {
+        dimmed = shouldBeDimmed;
+        repaint();
+    }
+}
+
 void PadComponent::setFlags (bool isMuted, bool isSolo, int chokeGroupNumber)
 {
     if (muted != isMuted || solo != isSolo || chokeGroup != chokeGroupNumber)
@@ -54,6 +63,7 @@ bool PadComponent::isSupportedFile (const juce::File& f)
 void PadComponent::paint (juce::Graphics& g)
 {
     const auto bounds = getLocalBounds().toFloat().reduced (2.0f);
+    const bool compact = getWidth() < 100;
 
     // Marco hundido
     g.setColour (TongaColours::panelDark);
@@ -68,13 +78,19 @@ void PadComponent::paint (juce::Graphics& g)
 
     if (active)
     {
-        g.setColour (TongaColours::accent.withAlpha (0.32f));
+        g.setColour (TongaColours::accent.withAlpha (0.55f));
         g.fillRoundedRectangle (body, 7.0f);
     }
 
     if (dragOver)
     {
         g.setColour (TongaColours::accent.withAlpha (0.20f));
+        g.fillRoundedRectangle (body, 7.0f);
+    }
+
+    if (dimmed)
+    {
+        g.setColour (juce::Colours::black.withAlpha (0.28f));
         g.fillRoundedRectangle (body, 7.0f);
     }
 
@@ -89,8 +105,8 @@ void PadComponent::paint (juce::Graphics& g)
 
     // Número
     g.setColour (TongaColours::text);
-    g.setFont (TongaLookAndFeel::monoFont (15.0f, true));
-    g.drawText (juce::String (index + 1).paddedLeft ('0', 2),
+    g.setFont (TongaLookAndFeel::monoFont (compact ? 12.0f : 15.0f, true));
+    g.drawText (juce::String (index + 1),
                 body.reduced (8.0f, 6.0f).withHeight (18.0f).toNearestInt(), juce::Justification::topLeft);
 
     // Etiquetas de estado (mute / solo / choke)
@@ -103,38 +119,38 @@ void PadComponent::paint (juce::Graphics& g)
         if (tags.isNotEmpty())
         {
             g.setColour (muted ? TongaColours::led : TongaColours::accent);
-            g.setFont (TongaLookAndFeel::monoFont (11.0f, true));
+            g.setFont (TongaLookAndFeel::monoFont (compact ? 9.0f : 11.0f, true));
             g.drawText (tags.trim(), body.reduced (8.0f, 6.0f).withHeight (18.0f).withTrimmedRight (22.0f).toNearestInt(),
                         juce::Justification::topRight);
         }
     }
 
     // LED de actividad
-    const auto ledArea = juce::Rectangle<float> (10.0f, 10.0f).withCentre ({ body.getRight() - 15.0f, body.getY() + 15.0f });
+    const auto ledArea = juce::Rectangle<float> (compact ? 7.0f : 10.0f, compact ? 7.0f : 10.0f).withCentre ({ body.getRight() - (compact ? 11.0f : 15.0f), body.getY() + (compact ? 11.0f : 15.0f) });
     g.setColour (active ? TongaColours::led : (loaded ? TongaColours::led.withAlpha (0.22f) : juce::Colours::black.withAlpha (0.5f)));
     g.fillEllipse (ledArea);
     g.setColour (juce::Colours::black.withAlpha (0.6f));
     g.drawEllipse (ledArea, 1.0f);
 
     // Nombre del sample
-    auto nameArea = body.reduced (8.0f, 6.0f).removeFromBottom (32.0f).toNearestInt();
+    auto nameArea = body.reduced (8.0f, 6.0f).removeFromBottom (compact ? 24.0f : 32.0f).toNearestInt();
 
     if (loaded)
     {
         g.setColour (TongaColours::text);
-        g.setFont (TongaLookAndFeel::labelFont (12.5f));
-        g.drawFittedText (name, nameArea, juce::Justification::bottomLeft, 2);
+        g.setFont (TongaLookAndFeel::labelFont (compact ? 10.5f : 12.5f));
+        g.drawFittedText (name.toUpperCase(), nameArea, juce::Justification::bottomLeft, 2);
     }
     else if (missing)
     {
         g.setColour (TongaColours::led);
-        g.setFont (TongaLookAndFeel::labelFont (11.5f));
-        g.drawFittedText ("MISSING: " + name, nameArea, juce::Justification::bottomLeft, 2);
+        g.setFont (TongaLookAndFeel::labelFont (compact ? 9.0f : 11.5f));
+        g.drawFittedText ("MISSING: " + name.toUpperCase(), nameArea, juce::Justification::bottomLeft, 2);
     }
     else
     {
         g.setColour (TongaColours::textDim);
-        g.setFont (TongaLookAndFeel::labelFont (11.5f, false));
+        g.setFont (TongaLookAndFeel::labelFont (compact ? 9.0f : 11.5f, false));
         g.drawFittedText ("EMPTY", nameArea, juce::Justification::bottomLeft, 1);
     }
 }

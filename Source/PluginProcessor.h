@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Common.h"
+#include "DSP/SpCharacter.h"
 #include "Engine/SamplerEngine.h"
 
 // Información de un pad para mostrar en la interfaz (copia segura).
@@ -67,6 +68,9 @@ public:
 
     SamplerEngine& getEngine() noexcept { return engine; }
 
+    // Pico de salida desde la última lectura (para el medidor del editor). ch = 0 izq, 1 der.
+    float takeOutputPeak (int ch) noexcept { return outputPeak[(size_t) juce::jlimit (0, 1, ch)].exchange (0.0f); }
+
     static juce::String paramID (int pad, const juce::String& suffix)
     {
         return "pad" + juce::String (pad + 1).paddedLeft ('0', 2) + "_" + suffix;
@@ -83,7 +87,17 @@ public:
     static juce::String muteID (int pad)    { return paramID (pad, "mute"); }
     static juce::String soloID (int pad)    { return paramID (pad, "solo"); }
     static juce::String chokeID (int pad)   { return paramID (pad, "choke"); }
+    static juce::String fineID (int pad)    { return paramID (pad, "fine"); }
+    static juce::String filterModeID (int pad) { return paramID (pad, "fmode"); }
+    static juce::String cutoffID (int pad)  { return paramID (pad, "fcut"); }
+    static juce::String resonanceID (int pad) { return paramID (pad, "fres"); }
+    static juce::String driveID (int pad)   { return paramID (pad, "drive"); }
+    static juce::String bitsID (int pad)    { return paramID (pad, "bits"); }
+    static juce::String rateID (int pad)    { return paramID (pad, "rate"); }
+    static juce::String tsAttackID (int pad) { return paramID (pad, "tsatk"); }
+    static juce::String tsSustainID (int pad) { return paramID (pad, "tssus"); }
     static const char* masterID() { return "master"; }
+    static const char* spCharacterID() { return "sp_character"; }
 
     juce::AudioProcessorValueTreeState apvts;
     juce::MidiKeyboardState keyboardState; // los clics de los pads entran por acá (thread-safe)
@@ -130,10 +144,22 @@ private:
         std::atomic<float>* mute = nullptr;
         std::atomic<float>* solo = nullptr;
         std::atomic<float>* choke = nullptr;
+        std::atomic<float>* fine = nullptr;
+        std::atomic<float>* filterMode = nullptr;
+        std::atomic<float>* cutoff = nullptr;
+        std::atomic<float>* resonance = nullptr;
+        std::atomic<float>* drive = nullptr;
+        std::atomic<float>* bits = nullptr;
+        std::atomic<float>* rate = nullptr;
+        std::atomic<float>* tsAttack = nullptr;
+        std::atomic<float>* tsSustain = nullptr;
     };
 
     std::array<PadParams, numPads> padParams;
     std::atomic<float>* masterParam = nullptr;
+    std::atomic<float>* spParam = nullptr;
+    std::array<std::atomic<float>, 2> outputPeak { { { 0.0f }, { 0.0f } } };
+    SpCharacter spCharacter;
     juce::SmoothedValue<float> masterSmoothed;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TongaProcessor)

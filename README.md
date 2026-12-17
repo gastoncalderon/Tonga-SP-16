@@ -4,10 +4,11 @@ Sampler virtual de 16 pads en formato **VST3** para Windows, pensado para boom b
 drumless, jazz rap, soul, lofi y electrónica. Combina el flujo de trabajo de samplers clásicos
 (SP-1200 / MPC) con una implementación moderna, y tiene identidad visual propia.
 
-> **Estado: versión 0.3 (Etapa 3).** Carga samples, los reproduce con polifonía, se toca por clic o
+> **Estado: versión 0.5a (Etapa 5, primera parte: interfaz nueva).** Carga samples, los reproduce con polifonía, se toca por clic o
 > MIDI y ahora se edita de forma no destructiva (waveform, Start/End, Attack, Sustain, Pan, Reverse).
 > Ahora también tiene bancos A/B, mute, solo, choke groups, nombres editables y kits.
-> Las etapas siguientes (DSP, interfaz definitiva) están pendientes.
+> Ahora suma efectos por pad (filtro, saturación, bitcrusher, transient shaper) y carácter SP en el master.
+> La etapa siguiente (interfaz definitiva) y algunos módulos DSP (time stretching) están pendientes.
 
 ## Tecnologías
 
@@ -32,10 +33,17 @@ TONGA-SP16/
 │   │   ├── SampleData.h/.cpp        Sample en memoria (WAV/AIFF), inmutable
 │   │   ├── SampleVoice.h/.cpp       Una voz: interpolación lineal, fundidos anti-click
 │   │   └── SamplerEngine.h/.cpp     16 pads, polifonía, MIDI sample-accurate, cola sin bloqueo
+│   ├── DSP/
+│   │   ├── FilterProcessor.h/.cpp   Filtro LPF/HPF (variable de estado) con resonancia
+│   │   ├── TransientShaper.h/.cpp   Realza / suaviza ataque y cola
+│   │   ├── Crusher.h/.cpp           Bitcrusher + reducción de sample rate
+│   │   ├── PadFx.h/.cpp             Cadena por pad: transient -> filtro -> saturación -> crusher
+│   │   └── SpCharacter.h/.cpp       Carácter SP (12 bit / 26 kHz) en el master
 │   ├── Pads/PadComponent.h/.cpp     Pad: clic, drag & drop, LED de actividad
 │   └── UI/
 │       ├── KnobComponent.h/.cpp     Perilla enlazada a un parámetro
 │       ├── WaveformComponent.h/.cpp Waveform con marcadores Start/End, zoom y preescucha
+│       ├── MeterComponent.h/.cpp    Medidor de nivel del master
 │       └── TongaLookAndFeel.h/.cpp  Estilo visual (colores, perillas, botones)
 └── Tests/
     ├── EngineTest.cpp               Test de consola del motor (opcional)
@@ -119,33 +127,42 @@ C:\Program Files\Common Files\VST3\
 
 ## Uso
 
-- **Cargar un sample**: arrastrá un `.wav` / `.aif` / `.aiff` sobre un pad, o clic derecho →
-  *Load sample…*.
-- **Tocar**: clic en el pad (más abajo en el pad = más fuerte) o MIDI.
-- **Pad seleccionado** (borde naranja): sus controles son LEVEL, PITCH, PAN, ATTACK, SUSTAIN y REVERSE.
-  Doble clic en una perilla = valor por defecto.
-- **Waveform**:
-  - Arrastrá los **marcadores naranjas** para fijar **Start** y **End** (no destructivo: el archivo no se modifica).
-  - **Rueda del mouse** = zoom; con zoom, arrastrá en la waveform para desplazarte; doble clic = zoom completo.
-  - **Clic simple** sobre la waveform = preescucha (dispara el pad).
-- **ATTACK**: fundido de entrada (0 a 2000 ms).
-- **SUSTAIN**: tiempo que suena el sample antes de cortarse con un fundido corto
-  (`FULL` = suena completo, 5 ms a 5 s).
-- **PAN**: panorama con ley de potencia constante.
-- **REVERSE**: reproduce la región Start–End al revés.
-- **MASTER**: volumen general.
-- **BANK A / BANK B**: muestran los pads 1–8 / 9–16. El MIDI no cambia: C1–D#2 siempre toca los 16 pads.
-- **MUTE / SOLO**: por pad (si hay algún solo, solo suenan los pads en solo). Un pad muteado no dispara.
-- **CHOKE**: grupos 1–8. Al tocar un pad, se cortan (con fundido corto) los demás pads del mismo grupo
-  (típico para hi-hat abierto / cerrado). `OFF` = sin grupo.
-- **NAME**: nombre editable del pad (Enter para confirmar). Si lo dejás vacío vuelve a usar el nombre del archivo.
-- **SAVE KIT / LOAD KIT**: guardan / cargan un archivo `.tongakit` con los parámetros y nombres de los 16 pads.
-  Al guardar, los samples se **copian a una carpeta `<nombre>_samples` junto al kit**, así el kit se puede
-  mover a otra PC. Al cargar se busca primero esa copia y después la ruta original; si un archivo falta,
-  ese pad queda marcado `MISSING` y el resto del kit carga igual.
-- Los parámetros son automatizables desde el DAW (`Pad N Level`, `Pad N Pitch`, `Master Volume`).
-- Los samples se guardan en el proyecto **por ruta de archivo**. Si el archivo falta al abrir el
-  proyecto, el pad muestra `MISSING` y el resto del estado se recupera igual.
+La ventana mide 960 x 640 px.
+
+- **Pads** (grilla 4 x 4, el pad 1 abajo a la izquierda): clic para tocar (más abajo en el pad = más fuerte),
+  arrastrá un `.wav` / `.aif` / `.aiff` encima para cargarlo, clic derecho para *Load sample…* / *Clear pad*.
+  El pad seleccionado tiene borde naranja y es el que editan todos los controles.
+- **BANK SELECT A / B**: el banco activo son los pads 1–8 (A) o 9–16 (B); el otro se ve atenuado pero se
+  sigue pudiendo tocar. Elegir un banco selecciona su primer pad.
+- **DATA** (perilla grande): gira para elegir el pad seleccionado (1 a 16).
+- **LCD** (pantalla verde) con tres páginas, elegidas con los botones debajo (el LED verde marca la activa):
+  - **SAMPLE**: nombre del pad, waveform y tiempos de Start / End.
+    Arrastrá los marcadores para fijar **Start** y **End** (no destructivo), **rueda del mouse** = zoom,
+    arrastrar con zoom = desplazar, **doble clic** = zoom completo, **clic simple** = preescucha.
+  - **EDIT**: lectura de nivel, pan, pitch, fine, attack, sustain, reverse, mute, solo y choke.
+  - **FX**: lectura de transient shaper, filtro, saturación, bit crush y SP character.
+  - *MIX, PRESETS y SETUP* están deshabilitados: llegan en la Etapa 5b.
+- **Bloques de perillas** (doble clic en una perilla = valor por defecto):
+  - **TRANSIENT SHAPER**: ATTACK / SUSTAIN (±12 dB al golpe y a la cola).
+  - **PITCH**: PITCH (±24 semitonos) y FINE (±50 centésimas).
+  - **OUTPUT**: LEVEL y PAN (ley de potencia constante).
+  - **ENVELOPE**: ATTACK (fundido de entrada, 0–2000 ms) y SUSTAIN (`FULL` = suena completo; 5 ms – 5 s = se corta con fundido).
+  - **FILTER**: `OFF / LPF / HPF` + CUTOFF + RESO.
+  - **BIT CRUSH**: BITS (16 → 4) y RATE (reducción de sample rate, x1–x32).
+  - **SATURATE**: DRIVE.
+  - **MASTER BUS → SP CHARACTER**: 12 bits, 26 kHz, agudas suaves y saturación leve en el master.
+- **MASTER** (fader a la derecha, con medidor de nivel de dos canales).
+- **Panel inferior izquierdo**:
+  - **NAME**: nombre editable del pad (Enter confirma; vacío = nombre del archivo).
+  - **CHOKE 1–8**: los pads con el mismo número se cortan entre sí (clic otra vez = sin grupo).
+  - **REVERSE / MUTE / SOLO** del pad seleccionado.
+  - **SAVE KIT / LOAD KIT**: archivos `.tongakit` con los parámetros y nombres de los 16 pads. Al guardar,
+    los samples se copian a una carpeta `<nombre>_samples` junto al kit, así se puede mover de PC. Al cargar,
+    se busca primero esa copia y después la ruta original; si falta un archivo, ese pad queda `MISSING` y el
+    resto carga igual.
+- Todos los parámetros son automatizables desde el DAW y se guardan con el proyecto.
+- Los samples se guardan en el proyecto **por ruta de archivo**. Si el archivo falta al abrir el proyecto,
+  el pad muestra `MISSING` y el resto del estado se recupera igual.
 
 ## Funciones implementadas (Etapas 1 y 2)
 
@@ -158,27 +175,31 @@ C:\Program Files\Common Files\VST3\
 - Guardado/recuperación del estado del plugin con las rutas de los samples.
 - Indicador de actividad por pad (LED) y pantalla LCD con información del pad seleccionado.
 - Sin operaciones de disco ni asignaciones de memoria en el hilo de audio.
+- **Etapa 5a**: interfaz nueva (panel metálico, LCD con páginas SAMPLE / EDIT / FX, bloques de perillas,
+  fader master con medidor, perilla DATA).
+- **Etapa 4**: filtro LPF/HPF con resonancia, saturación, bitcrusher y reducción de sample rate,
+  transient shaper, afinación fina y carácter SP (todo automatizable y guardado en proyectos y kits).
 - **Etapa 3**: bancos A/B, mute, solo, choke groups (8), nombres editables, guardar/cargar kits.
 - **Etapa 2**: waveform con zoom, marcadores Start/End arrastrables, preescucha, Attack, Sustain,
   Pan, Reverse y controles individuales por pad (todos automatizables y guardados con el proyecto).
 
 ## Pendiente (próximas etapas)
 
-- **Etapa 4**: módulos DSP (filtros, saturación, bitcrusher, reducción de sample rate,
-  transient shaper, time stretching, carácter SP, efectos globales y por pad).
-- **Etapa 5**: interfaz definitiva.
+- **Etapa 5b**: páginas MIX (tiras de mezcla), PRESETS (lista de kits) y SETUP (nota MIDI base, velocity, escala).
+- **Etapa 5c**: tooltips, atajos de teclado, escala de ventana y pulido.
+- **Pendiente de DSP**: time stretching (cambiar el pitch sin cambiar la duración), humanize aleatorio
+  (pitch / velocity / pan) y efectos globales de tiempo (reverb, delay).
 
 ## Estado de verificación (importante)
 
 | Qué | Estado |
 |---|---|
 | Compilación del plugin VST3 en **Linux** (g++ 13, JUCE 8.0.12, Release) | ✅ Compila sin errores ni warnings propios |
-| Test de consola del motor de audio (`Tests/EngineTest.cpp`, 31 comprobaciones) | ✅ Pasan |
-| pluginval nivel 5 en Linux | ✅ SUCCESS hasta la Etapa 2; **no se corrió en la Etapa 3** |
+| Test de consola del motor de audio (`Tests/EngineTest.cpp`, 39 comprobaciones) | ✅ Pasan |
+| pluginval nivel 5 en Linux | ✅ SUCCESS hasta la Etapa 2; **no se corrió en las Etapas 3 y 4** |
 | Compilación en Windows con GitHub Actions y carga en FL Studio 2024 (Etapa 1) | ✅ Confirmado por el usuario |
-| Etapas 2 y 3 en Windows / FL Studio | ⚠️ Pendiente de confirmar |
-| Interfaz de la Etapa 3 (banco, kits, nombres) | ⚠️ Compila en Linux, no se vio en pantalla |
-| Aspecto de la interfaz | ✅ Captura generada en Linux (`Tests/EditorSnapshot.cpp`); falta verlo en Windows |
+| Etapas 2, 3 y 4 en Windows / FL Studio | ⚠️ Pendiente de confirmar |
+| Interfaz de la Etapa 5a | ✅ Captura generada en Linux (`Tests/EditorSnapshot.cpp`); falta verla en Windows |
 
 Ejecutar el test del motor: `cmake -S . -B build -DTONGA_BUILD_TESTS=ON`, compilar el target
 `TongaEngineTest` y ejecutarlo.
@@ -199,6 +220,8 @@ Ejecutar el test del motor: `cmake -S . -B build -DTONGA_BUILD_TESTS=ON`, compil
 - El zoom de la waveform es solo visual y vuelve a completo al cambiar de pad o de sample.
 - No hay salida por pad separada: todo sale por una salida estéreo.
 - Las rutas de los samples son absolutas: si movés el proyecto a otra PC, hay que volver a cargarlos.
+- Con resonancia alta el filtro puede subir mucho el volumen (hasta ~20 dB en el pico).
+- Mover el cutoff, DRIVE, etc. se suaviza; cambiar el modo del filtro (OFF/LPF/HPF) es instantáneo.
 - No hay limitador: con muchos pads a la vez se puede saturar (bajá MASTER).
 
 ## Licencia de JUCE

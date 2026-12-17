@@ -20,6 +20,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout TongaProcessor::createLayout
         juce::NormalisableRange<float> (minDb, 6.0f, 0.1f), -6.0f,
         juce::AudioParameterFloatAttributes().withLabel ("dB")));
 
+    layout.add (std::make_unique<juce::AudioParameterBool> (
+        juce::ParameterID { spCharacterID(), 1 }, "SP Character", false));
+
     for (int i = 0; i < numPads; ++i)
     {
         const auto n = juce::String (i + 1);
@@ -71,6 +74,46 @@ juce::AudioProcessorValueTreeState::ParameterLayout TongaProcessor::createLayout
         layout.add (std::make_unique<juce::AudioParameterChoice> (
             juce::ParameterID { chokeID (i), 1 }, "Pad " + n + " Choke",
             juce::StringArray { "OFF", "1", "2", "3", "4", "5", "6", "7", "8" }, 0));
+
+        // --- Etapa 4: DSP por pad ---
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { fineID (i), 1 }, "Pad " + n + " Fine Tune",
+            juce::NormalisableRange<float> (-50.0f, 50.0f, 0.1f), 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("ct")));
+
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { filterModeID (i), 1 }, "Pad " + n + " Filter Mode",
+            juce::StringArray { "OFF", "LPF", "HPF" }, 0));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { cutoffID (i), 1 }, "Pad " + n + " Filter Cutoff",
+            juce::NormalisableRange<float> (20.0f, 20000.0f, 1.0f, 0.3f), 1000.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("Hz")));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { resonanceID (i), 1 }, "Pad " + n + " Filter Resonance",
+            juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.0f));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { driveID (i), 1 }, "Pad " + n + " Saturation",
+            juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.0f));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { bitsID (i), 1 }, "Pad " + n + " Bit Depth",
+            juce::NormalisableRange<float> (4.0f, 16.0f, 0.1f), 16.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("bit")));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { rateID (i), 1 }, "Pad " + n + " Sample Rate Reduction",
+            juce::NormalisableRange<float> (1.0f, 32.0f, 0.1f, 0.5f), 1.0f));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { tsAttackID (i), 1 }, "Pad " + n + " Transient Attack",
+            juce::NormalisableRange<float> (-1.0f, 1.0f, 0.01f), 0.0f));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { tsSustainID (i), 1 }, "Pad " + n + " Transient Sustain",
+            juce::NormalisableRange<float> (-1.0f, 1.0f, 0.01f), 0.0f));
     }
 
     return layout;
@@ -83,6 +126,7 @@ TongaProcessor::TongaProcessor()
     formatManager.registerBasicFormats();
 
     masterParam = apvts.getRawParameterValue (masterID());
+    spParam = apvts.getRawParameterValue (spCharacterID());
 
     for (int i = 0; i < numPads; ++i)
     {
@@ -98,14 +142,24 @@ TongaProcessor::TongaProcessor()
         pp.mute    = apvts.getRawParameterValue (muteID (i));
         pp.solo    = apvts.getRawParameterValue (soloID (i));
         pp.choke   = apvts.getRawParameterValue (chokeID (i));
+        pp.fine       = apvts.getRawParameterValue (fineID (i));
+        pp.filterMode = apvts.getRawParameterValue (filterModeID (i));
+        pp.cutoff     = apvts.getRawParameterValue (cutoffID (i));
+        pp.resonance  = apvts.getRawParameterValue (resonanceID (i));
+        pp.drive      = apvts.getRawParameterValue (driveID (i));
+        pp.bits       = apvts.getRawParameterValue (bitsID (i));
+        pp.rate       = apvts.getRawParameterValue (rateID (i));
+        pp.tsAttack   = apvts.getRawParameterValue (tsAttackID (i));
+        pp.tsSustain  = apvts.getRawParameterValue (tsSustainID (i));
     }
 }
 
 TongaProcessor::~TongaProcessor() = default;
 
-void TongaProcessor::prepareToPlay (double sampleRate, int)
+void TongaProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
-    engine.prepare (sampleRate);
+    engine.prepare (sampleRate, samplesPerBlock);
+    spCharacter.prepare (sampleRate);
     masterSmoothed.reset (sampleRate, 0.02);
     masterSmoothed.setCurrentAndTargetValue (dbToGain (masterParam->load()));
 }
@@ -149,9 +203,24 @@ void TongaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         settings[i].reverse = pp.reverse->load() >= 0.5f;
         settings[i].audible = pp.mute->load() < 0.5f && (! anySolo || pp.solo->load() >= 0.5f);
         settings[i].chokeGroup = juce::jlimit (0, 8, (int) std::lround (pp.choke->load()));
+        settings[i].fineCents = pp.fine->load();
+
+        auto& fx = settings[i].fx;
+        fx.filterMode = juce::jlimit (0, 2, (int) std::lround (pp.filterMode->load()));
+        fx.cutoff = pp.cutoff->load();
+        fx.resonance = pp.resonance->load();
+        fx.drive = pp.drive->load();
+        fx.bits = pp.bits->load();
+        fx.rateFactor = pp.rate->load();
+        fx.tsAttack = pp.tsAttack->load();
+        fx.tsSustain = pp.tsSustain->load();
     }
 
     engine.process (buffer, midi, settings);
+
+    // Carácter SP (12 bits / 26 kHz) en el bus master
+    spCharacter.setEnabled (spParam->load() >= 0.5f);
+    spCharacter.process (buffer, numSamples);
 
     // Volumen general con suavizado.
     masterSmoothed.setTargetValue (dbToGain (masterParam->load()));
@@ -163,6 +232,15 @@ void TongaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
 
         for (int ch = 0; ch < numChannels; ++ch)
             buffer.getWritePointer (ch)[i] *= g;
+    }
+
+    // Pico de salida para el medidor del editor
+    for (int ch = 0; ch < juce::jmin (2, numChannels); ++ch)
+    {
+        const float p = buffer.getMagnitude (ch, 0, numSamples);
+
+        if (p > outputPeak[(size_t) ch].load (std::memory_order_relaxed))
+            outputPeak[(size_t) ch].store (p, std::memory_order_relaxed);
     }
 
     midi.clear();
@@ -407,7 +485,9 @@ juce::String TongaProcessor::getKitName() const
 namespace
 {
     const char* const kitParamSuffixes[] = { "level", "pitch", "pan", "start", "end", "attack",
-                                             "sustain", "reverse", "mute", "solo", "choke" };
+                                             "sustain", "reverse", "mute", "solo", "choke",
+                                             "fine", "fmode", "fcut", "fres", "drive", "bits", "rate",
+                                             "tsatk", "tssus" };
 }
 
 // Un kit es un archivo .tongakit (XML) con los parámetros y nombres de los 16 pads.

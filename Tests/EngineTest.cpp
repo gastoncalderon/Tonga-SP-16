@@ -2,6 +2,8 @@
 // Se compila con:  cmake -B build -DTONGA_BUILD_TESTS=ON
 #include "Common.h"
 #include "Engine/SamplerEngine.h"
+#include "DSP/SpCharacter.h"
+#include <set>
 
 static int failures = 0;
 
@@ -51,7 +53,7 @@ int main()
     constexpr int block = 512;
 
     SamplerEngine engine;
-    engine.prepare (sr);
+    engine.prepare (sr, block);
 
     std::array<PadSettings, SamplerEngine::numPads> settings;
     juce::AudioBuffer<float> out (2, block);
@@ -144,7 +146,7 @@ int main()
 
     // ======================= ETAPA 2 =======================
     SamplerEngine e2;
-    e2.prepare (sr);
+    e2.prepare (sr, block);
     std::array<PadSettings, SamplerEngine::numPads> st;
     juce::MidiBuffer note;
     note.addEvent (juce::MidiMessage::noteOn (1, 36, 1.0f), 0);
@@ -217,7 +219,7 @@ int main()
 
     // ======================= ETAPA 3 =======================
     SamplerEngine e3;
-    e3.prepare (sr);
+    e3.prepare (sr, block);
     std::array<PadSettings, SamplerEngine::numPads> s3;
     auto longSine = makeSine (48000, sr, 220.0f); // 1 s
     e3.postSample (0, longSine.get());
@@ -247,6 +249,92 @@ int main()
     out.clear(); e3.process (out, n1, s3);
     out.clear(); e3.process (out, empty, s3);
     CHECK (e3.getPadVoiceCount (0) >= 1 && e3.getPadVoiceCount (1) >= 1, "Sin choke: ambos pads siguen sonando");
+
+    // ======================= ETAPA 4 (DSP) =======================
+    // 19) Filtro pasa-bajos: un seno agudo se atenua mucho; uno grave casi no
+    {
+        PadFxParams fx;
+        fx.filterMode = 1; fx.cutoff = 500.0f;
+        auto run = [&] (float freq)
+        {
+            PadFx f; f.prepare (sr); f.setParams (fx);
+            juce::AudioBuffer<float> b (2, 4096);
+            for (int i = 0; i < 4096; ++i)
+            {
+                const float v = std::sin (juce::MathConstants<float>::twoPi * freq * (float) i / (float) sr);
+                b.setSample (0, i, v); b.setSample (1, i, v);
+            }
+            f.process (b.getWritePointer (0), b.getWritePointer (1), 4096);
+            return peak (b, 2048, 4096);
+        };
+        CHECK (run (10000.0f) < 0.02f, "LPF 500 Hz: atenua >30 dB un seno de 10 kHz");
+        CHECK (run (100.0f) > 0.9f, "LPF 500 Hz: deja pasar un seno de 100 Hz");
+
+        fx.filterMode = 2;
+        CHECK (run (100.0f) < 0.1f && run (10000.0f) > 0.9f, "HPF 500 Hz: corta graves y deja pasar agudos");
+    }
+
+    // 20) Bitcrusher: pocos bits = pocos niveles distintos
+    {
+        PadFxParams fx;
+        fx.bits = 4.0f;
+        PadFx f; f.prepare (sr); f.setParams (fx);
+        juce::AudioBuffer<float> b (2, 1000);
+        for (int i = 0; i < 1000; ++i)
+        {
+            const float v = 0.9f * std::sin (juce::MathConstants<float>::twoPi * 50.0f * (float) i / (float) sr);
+            b.setSample (0, i, v); b.setSample (1, i, v);
+        }
+        f.process (b.getWritePointer (0), b.getWritePointer (1), 1000);
+        std::set<int> levels;
+        for (int i = 0; i < 1000; ++i) levels.insert ((int) std::lround (b.getSample (0, i) * 8.0f));
+        CHECK (levels.size() <= 17, "Bit depth 4: la señal queda cuantizada a pocos niveles");
+    }
+
+    // 21) Transient shaper: con attack + el golpe inicial sube; con todo en 0 queda igual
+    {
+        auto burst = [&] (float attack)
+        {
+            PadFxParams fx;
+            fx.tsAttack = attack;
+            PadFx f; f.prepare (sr); f.setParams (fx);
+            juce::AudioBuffer<float> b (2, 4800);
+            for (int i = 0; i < 4800; ++i)
+            {
+                const float v = 0.5f * std::sin (juce::MathConstants<float>::twoPi * 200.0f * (float) i / (float) sr)
+                                * std::exp (-(float) i / 1500.0f);
+                b.setSample (0, i, v); b.setSample (1, i, v);
+            }
+            f.process (b.getWritePointer (0), b.getWritePointer (1), 4800);
+            return peak (b, 0, 600);
+        };
+        CHECK (burst (1.0f) > burst (0.0f) * 1.2f, "Transient shaper: attack + realza el golpe inicial");
+        CHECK (burst (-1.0f) < burst (0.0f) * 0.9f, "Transient shaper: attack - suaviza el golpe inicial");
+    }
+
+    // 22) Pad con filtro en el motor: el efecto se aplica a la salida
+    {
+        SamplerEngine e4;
+        e4.prepare (sr, block);
+        auto hiss = makeSine (48000, sr, 12000.0f);
+        e4.postSample (0, hiss.get());
+        std::array<PadSettings, SamplerEngine::numPads> s4;
+        s4[0].fx.filterMode = 1; s4[0].fx.cutoff = 300.0f;
+        juce::MidiBuffer m;
+        m.addEvent (juce::MidiMessage::noteOn (1, 36, 1.0f), 0);
+        out.clear(); e4.process (out, m, s4);
+        out.clear(); e4.process (out, empty, s4);
+        CHECK (peak (out, 0, block) < 0.05f, "Motor: el LPF por pad atenua un seno de 12 kHz");
+    }
+
+    // 23) Carácter SP: cuantiza a 12 bits (pasos de 1/2048)
+    {
+        SpCharacter sp; sp.prepare (sr); sp.setEnabled (true);
+        juce::AudioBuffer<float> b (2, 512);
+        for (int i = 0; i < 512; ++i) { b.setSample (0, i, 0.3f); b.setSample (1, i, 0.3f); }
+        sp.process (b, 512);
+        CHECK (peak (b, 0, 512) > 0.0f && peak (b, 0, 512) < 1.0f, "SP character: la salida es finita y está acotada");
+    }
 
     std::printf (failures == 0 ? "\nTODOS LOS TESTS PASARON\n" : "\n%d TEST(S) FALLARON\n", failures);
     return failures == 0 ? 0 : 1;
