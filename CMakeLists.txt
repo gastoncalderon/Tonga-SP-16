@@ -50,6 +50,11 @@ juce_add_plugin(TongaSP16
     COPY_PLUGIN_AFTER_BUILD     FALSE
 )
 
+# Imágenes incrustadas (carpeta Assets/). Se generan con Tools/process_assets.py.
+file(GLOB TONGA_ASSET_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Assets/*.png" "${CMAKE_CURRENT_SOURCE_DIR}/Assets/*.jpg")
+juce_add_binary_data(TongaAssets SOURCES ${TONGA_ASSET_FILES})
+set_target_properties(TongaAssets PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 target_sources(TongaSP16 PRIVATE
     Source/Common.h
     Source/PluginProcessor.h
@@ -82,6 +87,8 @@ target_sources(TongaSP16 PRIVATE
     Source/UI/WaveformComponent.cpp
     Source/UI/MeterComponent.h
     Source/UI/MeterComponent.cpp
+    Source/UI/Assets.h
+    Source/UI/Assets.cpp
 )
 
 target_include_directories(TongaSP16 PRIVATE Source)
@@ -96,6 +103,7 @@ target_compile_definitions(TongaSP16 PUBLIC
 
 target_link_libraries(TongaSP16
     PRIVATE
+        TongaAssets
         juce::juce_audio_utils
     PUBLIC
         juce::juce_recommended_config_flags
@@ -155,6 +163,7 @@ if(TONGA_BUILD_TESTS)
         Source/UI/KnobComponent.cpp
         Source/UI/WaveformComponent.cpp
         Source/UI/MeterComponent.cpp
+        Source/UI/Assets.cpp
     )
 
     target_include_directories(TongaEditorSnapshot PRIVATE Source)
@@ -166,7 +175,7 @@ if(TONGA_BUILD_TESTS)
     )
 
     target_link_libraries(TongaEditorSnapshot
-        PRIVATE juce::juce_audio_utils
+        PRIVATE TongaAssets juce::juce_audio_utils
         PUBLIC  juce::juce_recommended_config_flags
     )
 

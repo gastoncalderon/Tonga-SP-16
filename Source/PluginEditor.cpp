@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "UI/Assets.h"
 
 namespace
 {
@@ -233,7 +234,7 @@ void TongaEditor::visibilityChanged()      { forceSoftwareRenderer(); }
 // Geometría
 // ---------------------------------------------------------------------------
 juce::Rectangle<int> TongaEditor::getLcdBezel() const       { return { 372, 58, 404, 196 }; }
-juce::Rectangle<int> TongaEditor::getLcdScreen() const      { return getLcdBezel().reduced (8); }
+juce::Rectangle<int> TongaEditor::getLcdScreen() const      { return getLcdBezel().reduced (14); } // = hueco del bisel
 juce::Rectangle<int> TongaEditor::getLowerLeftPanel() const { return { 20, 470, 336, 160 }; }
 
 juce::Rectangle<int> TongaEditor::getKnobCell (int row, int cell, int numCells) const
@@ -269,7 +270,7 @@ void TongaEditor::resized()
     bankBButton.setBounds (74, 80, 44, 34);
 
     // LCD
-    const auto content = getLcdScreen().reduced (10, 6).withTrimmedTop (14 + 30 + 16).withHeight (92);
+    const auto content = getLcdScreen().reduced (8, 4).withTrimmedTop (14 + 28 + 15).withHeight (88);
     waveform.setBounds (content);
 
     for (size_t i = 0; i < pageButtons.size(); ++i)
@@ -328,127 +329,99 @@ void TongaEditor::buildBackground()
         return;
 
     background = juce::Image (juce::Image::RGB, w, h, true);
-
-    {
-        juce::Graphics g (background);
-        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff40444a), 0.0f, 0.0f,
-                                                 juce::Colour (0xff2a2d32), 0.0f, (float) h, false));
-        g.fillAll();
-    }
-
-    // Ruido fino para dar textura de metal / plástico
-    {
-        juce::Random rng (1234);
-        juce::Image::BitmapData data (background, juce::Image::BitmapData::readWrite);
-
-        for (int y = 0; y < h; ++y)
-        {
-            for (int x = 0; x < w; ++x)
-            {
-                const int n = rng.nextInt (11) - 5;
-                const auto c = data.getPixelColour (x, y);
-                data.setPixelColour (x, y, juce::Colour ((juce::uint8) juce::jlimit (0, 255, c.getRed() + n),
-                                                         (juce::uint8) juce::jlimit (0, 255, c.getGreen() + n),
-                                                         (juce::uint8) juce::jlimit (0, 255, c.getBlue() + n)));
-            }
-        }
-    }
-
     juce::Graphics g (background);
+
+    // Textura de metal gastado (imagen) + oscurecido + viñeta
+    const auto& tex = Assets::get (Assets::Id::MetalTexture);
+
+    for (int y = 0; y < h; y += juce::jmax (1, tex.getHeight()))
+        for (int x = 0; x < w; x += juce::jmax (1, tex.getWidth()))
+            g.drawImageAt (tex, x, y);
+
+    g.setColour (juce::Colours::black.withAlpha (0.30f));
+    g.fillAll();
+    g.setGradientFill (juce::ColourGradient (juce::Colours::black.withAlpha (0.0f), (float) w * 0.5f, (float) h * 0.5f,
+                                             juce::Colours::black.withAlpha (0.22f), 0.0f, 0.0f, true));
+    g.fillAll();
 
     // Borde biselado
     const auto frame = getLocalBounds().toFloat().reduced (3.0f);
-    g.setColour (juce::Colours::white.withAlpha (0.12f));
+    g.setColour (juce::Colours::white.withAlpha (0.10f));
     g.drawRoundedRectangle (frame, 10.0f, 2.0f);
-    g.setColour (juce::Colours::black.withAlpha (0.55f));
+    g.setColour (juce::Colours::black.withAlpha (0.6f));
     g.drawRoundedRectangle (frame.reduced (2.0f), 9.0f, 1.5f);
 
-    // Tornillos
-    for (auto p : { juce::Point<float> (16.0f, 16.0f), { (float) w - 16.0f, 16.0f },
-                    { 16.0f, (float) h - 16.0f }, { (float) w - 16.0f, (float) h - 16.0f } })
+    // Tornillos inferiores (los superiores vienen en la barra del logo)
+    const auto screw = Assets::scaled (Assets::Id::Screw, 14, 14);
+    g.drawImageAt (screw, 9, h - 23);
+    g.drawImageAt (screw, w - 23, h - 23);
+
+    // Barra del logo
+    const auto bar = Assets::nineSlice (Assets::Id::LogoBar, w - 24, 46,
+                                        juce::BorderSize<int> (0, 150, 0, 150), juce::BorderSize<int> (0, 36, 0, 36));
+    g.drawImageAt (bar, 12, 8);
+
+    auto engraved = [&g] (const juce::String& text, juce::Rectangle<int> r, juce::Justification just, const juce::Font& font)
     {
-        const auto r = juce::Rectangle<float> (11.0f, 11.0f).withCentre (p);
-        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff8a8e95), r.getX(), r.getY(),
-                                                 juce::Colour (0xff3a3c40), r.getRight(), r.getBottom(), false));
-        g.fillEllipse (r);
-        g.setColour (juce::Colours::black.withAlpha (0.7f));
-        g.drawEllipse (r, 1.0f);
-        g.drawLine (r.getX() + 2.5f, r.getCentreY() + 1.5f, r.getRight() - 2.5f, r.getCentreY() - 1.5f, 1.4f);
-    }
+        g.setFont (font);
+        g.setColour (juce::Colours::black.withAlpha (0.65f));
+        g.drawText (text, r.translated (1, 1), just);
+        g.setColour (juce::Colour (0xffdcdee2));
+        g.drawText (text, r, just);
+    };
 
-    // Logo
-    g.setColour (juce::Colour (0xffe9ebee));
-    g.setFont (TongaLookAndFeel::labelFont (27.0f));
-    g.drawText ("TONGA SP-16", 30, 8, 220, 40, juce::Justification::centredLeft);
-    g.setColour (TongaColours::text);
-    g.setFont (TongaLookAndFeel::monoFont (11.0f));
-    g.drawText ("SAMPLER / DRUM MACHINE", 262, 22, 220, 16, juce::Justification::centredLeft);
-
-    g.setColour (TongaColours::accent);
-    g.setFont (juce::Font (juce::FontOptions (22.0f, juce::Font::bold | juce::Font::italic)));
-    g.drawText ("Tonga Beats", w - 200, 12, 170, 32, juce::Justification::centredRight);
+    engraved ("TONGA SP-16", { 56, 8, 230, 46 }, juce::Justification::centredLeft, TongaLookAndFeel::labelFont (27.0f));
+    engraved ("SAMPLER / DRUM MACHINE", { 300, 8, 260, 46 }, juce::Justification::centredLeft, TongaLookAndFeel::monoFont (11.5f));
+    engraved ("Tonga Beats", { w - 260, 8, 210, 46 }, juce::Justification::centredRight,
+              juce::Font (juce::FontOptions (20.0f, juce::Font::bold | juce::Font::italic)));
 
     // BANK SELECT
-    g.setColour (TongaColours::text);
-    g.setFont (TongaLookAndFeel::labelFont (11.5f));
-    g.drawText ("BANK SELECT", 24, 62, 120, 16, juce::Justification::centredLeft);
+    engraved ("BANK SELECT", { 24, 62, 120, 16 }, juce::Justification::centredLeft, TongaLookAndFeel::labelFont (11.5f));
 
     // Marco hundido de los pads
-    g.setColour (juce::Colours::black.withAlpha (0.35f));
+    g.setColour (juce::Colours::black.withAlpha (0.38f));
     g.fillRoundedRectangle (14.0f, 120.0f, 348.0f, 348.0f, 8.0f);
 
-    // Bisel del LCD
-    const auto bezel = getLcdBezel().toFloat();
-    g.setColour (juce::Colour (0xff131416));
-    g.fillRoundedRectangle (bezel, 8.0f);
-    g.setColour (juce::Colours::white.withAlpha (0.10f));
-    g.drawRoundedRectangle (bezel.reduced (1.0f), 8.0f, 1.0f);
+    // Bisel del LCD (imagen, con el hueco transparente)
+    const auto bezelRect = getLcdBezel();
+    g.drawImageAt (Assets::nineSlice (Assets::Id::LcdBezel, bezelRect.getWidth(), bezelRect.getHeight(),
+                                      juce::BorderSize<int> (65, 62, 73, 62), juce::BorderSize<int> (14)),
+                   bezelRect.getX(), bezelRect.getY());
 
     // DATA
-    g.setColour (TongaColours::text);
-    g.setFont (TongaLookAndFeel::labelFont (13.0f));
-    g.drawText ("DATA", 800, 194, 120, 16, juce::Justification::centred);
-    g.setFont (TongaLookAndFeel::labelFont (15.0f));
-    g.drawText ("-", 800, 212, 30, 18, juce::Justification::centred);
-    g.drawText ("+", 890, 212, 30, 18, juce::Justification::centred);
+    engraved ("DATA", { 800, 194, 120, 16 }, juce::Justification::centred, TongaLookAndFeel::labelFont (13.0f));
+    engraved ("-", { 800, 212, 30, 18 }, juce::Justification::centred, TongaLookAndFeel::labelFont (15.0f));
+    engraved ("+", { 890, 212, 30, 18 }, juce::Justification::centred, TongaLookAndFeel::labelFont (15.0f));
     g.setColour (TongaColours::textDim);
     g.setFont (TongaLookAndFeel::labelFont (10.0f, false));
     g.drawText ("select pad", 800, 214, 120, 14, juce::Justification::centred);
 
-    // Grupos de perillas
+    auto drawPlate = [&g] (juce::Rectangle<int> r, int dstInset)
+    {
+        g.drawImageAt (Assets::nineSlice (Assets::Id::Plate, r.getWidth(), r.getHeight(),
+                                          juce::BorderSize<int> (26), juce::BorderSize<int> (dstInset)),
+                       r.getX(), r.getY());
+    };
+
+    // Grupos de perillas (placas)
     for (const auto& grp : getGroups())
     {
-        const auto r = juce::Rectangle<int> (knobsX + grp.firstCell * cellW + 2, knobsY + grp.row * rowH,
-                                             grp.numCells * cellW - 4, 104).toFloat();
-        g.setColour (juce::Colours::black.withAlpha (0.18f));
-        g.fillRoundedRectangle (r, 6.0f);
-        g.setColour (juce::Colours::white.withAlpha (0.10f));
-        g.drawRoundedRectangle (r, 6.0f, 1.0f);
-        g.setColour (TongaColours::text);
-        g.setFont (TongaLookAndFeel::labelFont (10.5f));
-        g.drawText (grp.title, r.toNearestInt().withTrimmedLeft (8).withHeight (16), juce::Justification::centredLeft);
+        const juce::Rectangle<int> r (knobsX + grp.firstCell * cellW + 2, knobsY + grp.row * rowH,
+                                      grp.numCells * cellW - 4, 104);
+        drawPlate (r, 7);
+        engraved (grp.title, r.withTrimmedLeft (10).withHeight (18), juce::Justification::centredLeft,
+                  TongaLookAndFeel::labelFont (10.5f));
     }
 
     // Columna MASTER
-    const juce::Rectangle<float> masterBox (878.0f, (float) knobsY, 62.0f, 310.0f);
-    g.setColour (juce::Colours::black.withAlpha (0.18f));
-    g.fillRoundedRectangle (masterBox, 6.0f);
-    g.setColour (juce::Colours::white.withAlpha (0.10f));
-    g.drawRoundedRectangle (masterBox, 6.0f, 1.0f);
-    g.setColour (TongaColours::text);
-    g.setFont (TongaLookAndFeel::labelFont (10.5f));
-    g.drawText ("MASTER", masterBox.toNearestInt().withHeight (18).translated (0, 1), juce::Justification::centred);
+    const juce::Rectangle<int> masterBox (878, knobsY, 62, 310);
+    drawPlate (masterBox, 7);
+    engraved ("MASTER", masterBox.withHeight (20).translated (0, 2), juce::Justification::centred, TongaLookAndFeel::labelFont (10.5f));
 
     // Panel inferior izquierdo
-    const auto lower = getLowerLeftPanel().toFloat();
-    g.setColour (juce::Colours::black.withAlpha (0.22f));
-    g.fillRoundedRectangle (lower, 8.0f);
-    g.setColour (juce::Colours::white.withAlpha (0.10f));
-    g.drawRoundedRectangle (lower, 8.0f, 1.0f);
-    g.setColour (TongaColours::text);
-    g.setFont (TongaLookAndFeel::labelFont (11.0f));
-    g.drawText ("NAME", 28, 480, 40, 26, juce::Justification::centredLeft);
-    g.drawText ("CHOKE", 28, 514, 44, 26, juce::Justification::centredLeft);
+    drawPlate (getLowerLeftPanel(), 9);
+    engraved ("NAME", { 28, 480, 40, 26 }, juce::Justification::centredLeft, TongaLookAndFeel::labelFont (11.0f));
+    engraved ("CHOKE", { 28, 514, 44, 26 }, juce::Justification::centredLeft, TongaLookAndFeel::labelFont (11.0f));
 }
 
 // ---------------------------------------------------------------------------
@@ -461,30 +434,28 @@ void TongaEditor::paint (juce::Graphics& g)
     // Pantalla LCD
     const auto screen = getLcdScreen();
     g.setColour (TongaColours::lcdBack);
-    g.fillRoundedRectangle (screen.toFloat(), 4.0f);
-    g.setColour (juce::Colours::black.withAlpha (0.18f));
-    g.drawRoundedRectangle (screen.toFloat(), 4.0f, 1.5f);
+    g.fillRect (screen.expanded (1));
 
     g.setColour (TongaColours::lcdText);
-    auto r = screen.reduced (10, 6);
+    auto r = screen.reduced (8, 4);
 
     g.setFont (TongaLookAndFeel::monoFont (11.5f));
     g.drawText (lcd.header, r.removeFromTop (14), juce::Justification::centredLeft, true);
 
-    g.setFont (TongaLookAndFeel::monoFont (22.0f, true));
-    g.drawText (lcd.name, r.removeFromTop (30), juce::Justification::centredLeft, true);
+    g.setFont (TongaLookAndFeel::monoFont (21.0f, true));
+    g.drawText (lcd.name, r.removeFromTop (28), juce::Justification::centredLeft, true);
 
     g.setFont (TongaLookAndFeel::monoFont (11.5f));
-    g.drawText (lcd.params, r.removeFromTop (16), juce::Justification::centredLeft, true);
+    g.drawText (lcd.params, r.removeFromTop (15), juce::Justification::centredLeft, true);
 
-    auto content = r.removeFromTop (92);
+    auto content = r.removeFromTop (88);
 
     if (currentPage != 0)
     {
         g.setFont (TongaLookAndFeel::monoFont (12.5f));
 
         for (const auto& row : lcd.rows)
-            g.drawText (row, content.removeFromTop (18), juce::Justification::centredLeft, true);
+            g.drawText (row, content.removeFromTop (17), juce::Justification::centredLeft, true);
     }
 
     g.setFont (TongaLookAndFeel::monoFont (11.5f));

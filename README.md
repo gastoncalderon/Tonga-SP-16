@@ -4,7 +4,7 @@ Sampler virtual de 32 pads (2 bancos de 16) en formato **VST3** para Windows, pe
 drumless, jazz rap, soul, lofi y electrónica. Combina el flujo de trabajo de samplers clásicos
 (SP-1200 / MPC) con una implementación moderna, y tiene identidad visual propia.
 
-> **Estado: versión 0.5a (Etapa 5, primera parte: interfaz nueva).** Carga samples, los reproduce con polifonía, se toca por clic o
+> **Estado: versión 0.5a (Etapa 5, primera parte: interfaz nueva con imágenes de metal gastado).** Carga samples, los reproduce con polifonía, se toca por clic o
 > MIDI y ahora se edita de forma no destructiva (waveform, Start/End, Attack, Sustain, Pan, Reverse).
 > Ahora también tiene bancos A/B, mute, solo, choke groups, nombres editables y kits.
 > Ahora suma efectos por pad (filtro, saturación, bitcrusher, transient shaper) y carácter SP en el master.
@@ -44,11 +44,23 @@ TONGA-SP16/
 │       ├── KnobComponent.h/.cpp     Perilla enlazada a un parámetro
 │       ├── WaveformComponent.h/.cpp Waveform con marcadores Start/End, zoom y preescucha
 │       ├── MeterComponent.h/.cpp    Medidor de nivel del master
+│       ├── Assets.h/.cpp            Carga y caché de las imágenes incrustadas (9-slice, escalado)
 │       └── TongaLookAndFeel.h/.cpp  Estilo visual (colores, perillas, botones)
+├── Assets/                          Imágenes de la interfaz (PNG/JPG), se incrustan en el plugin
+├── Tools/process_assets.py          Convierte las imágenes con fondo magenta en PNG con transparencia
 └── Tests/
     ├── EngineTest.cpp               Test de consola del motor (opcional)
     └── EditorSnapshot.cpp           Genera una captura PNG del editor (opcional)
 ```
+
+## Imágenes de la interfaz
+
+La interfaz usa imágenes (textura de metal, pads, perilla, botones, fader, bisel del LCD, placas, tornillo).
+Están en `Assets/` y CMake las incrusta en el `.vst3` (`juce_add_binary_data`), así que el plugin sigue siendo
+un solo archivo. **Si subís el proyecto a mano a GitHub, subí también la carpeta `Assets/`.**
+
+Para cambiarlas: generá las piezas con fondo magenta plano (#FF00FF) y ejecutá
+`python3 Tools/process_assets.py <carpeta_de_las_imagenes>` (requiere `pillow` y `numpy`).
 
 ## Cómo descargar el proyecto
 

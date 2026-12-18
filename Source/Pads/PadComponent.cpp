@@ -1,4 +1,5 @@
 #include "PadComponent.h"
+#include "UI/Assets.h"
 #include "UI/TongaLookAndFeel.h"
 
 PadComponent::PadComponent (int padIndex) : index (padIndex)
@@ -62,52 +63,50 @@ bool PadComponent::isSupportedFile (const juce::File& f)
 
 void PadComponent::paint (juce::Graphics& g)
 {
-    const auto bounds = getLocalBounds().toFloat().reduced (2.0f);
+    const auto bounds = getLocalBounds();
     const bool compact = getWidth() < 100;
 
-    // Marco hundido
-    g.setColour (TongaColours::panelDark);
-    g.fillRoundedRectangle (bounds, 9.0f);
+    // Imagen según el estado: encendido (ámbar) > seleccionado (borde naranja) > reposo
+    const auto id = active   ? Assets::Id::PadActive
+                  : selected ? Assets::Id::PadSelected
+                             : Assets::Id::PadRest;
 
-    // Cuerpo del pad (goma)
-    const auto body = bounds.reduced (3.0f);
-    const auto top = down ? juce::Colour (0xff25272c) : juce::Colour (0xff3a3d44);
-    const auto bottom = down ? juce::Colour (0xff1a1b1f) : juce::Colour (0xff24262b);
-    g.setGradientFill (juce::ColourGradient (top, body.getX(), body.getY(), bottom, body.getX(), body.getBottom(), false));
-    g.fillRoundedRectangle (body, 7.0f);
+    const auto img = Assets::scaled (id, bounds.getWidth(), bounds.getHeight());
+    g.drawImageAt (img, 0, 0);
 
-    if (active)
+    const auto body = bounds.toFloat().reduced (compact ? 9.0f : 12.0f);
+
+    if (down)
     {
-        g.setColour (TongaColours::accent.withAlpha (0.55f));
-        g.fillRoundedRectangle (body, 7.0f);
+        g.setColour (juce::Colours::black.withAlpha (0.28f));
+        g.fillRoundedRectangle (body, 5.0f);
     }
 
     if (dragOver)
     {
-        g.setColour (TongaColours::accent.withAlpha (0.20f));
-        g.fillRoundedRectangle (body, 7.0f);
+        g.setColour (TongaColours::accent.withAlpha (0.35f));
+        g.fillRoundedRectangle (body, 5.0f);
     }
 
     if (dimmed)
     {
         g.setColour (juce::Colours::black.withAlpha (0.28f));
-        g.fillRoundedRectangle (body, 7.0f);
+        g.fillRoundedRectangle (body, 5.0f);
     }
 
     if (muted)
     {
         g.setColour (juce::Colours::black.withAlpha (0.45f));
-        g.fillRoundedRectangle (body, 7.0f);
+        g.fillRoundedRectangle (body, 5.0f);
     }
 
-    g.setColour (selected ? TongaColours::accent : juce::Colours::black.withAlpha (0.55f));
-    g.drawRoundedRectangle (body, 7.0f, selected ? 2.0f : 1.0f);
+    const auto textColour = active ? juce::Colour (0xff231705) : juce::Colour (0xffd5d7db);
 
-    // Número
-    g.setColour (TongaColours::text);
-    g.setFont (TongaLookAndFeel::monoFont (compact ? 12.0f : 15.0f, true));
-    g.drawText (juce::String ((index % 16) + 1),
-                body.reduced (8.0f, 6.0f).withHeight (18.0f).toNearestInt(), juce::Justification::topLeft);
+    // Número (dentro del banco: 1..16)
+    g.setColour (textColour);
+    g.setFont (TongaLookAndFeel::monoFont (compact ? 13.0f : 16.0f, true));
+    g.drawText (juce::String ((index % 16) + 1), body.reduced (3.0f, 1.0f).withHeight (18.0f).toNearestInt(),
+                juce::Justification::topLeft);
 
     // Etiquetas de estado (mute / solo / choke)
     {
@@ -118,26 +117,19 @@ void PadComponent::paint (juce::Graphics& g)
 
         if (tags.isNotEmpty())
         {
-            g.setColour (muted ? TongaColours::led : TongaColours::accent);
+            g.setColour (active ? textColour : (muted ? TongaColours::led : TongaColours::accent));
             g.setFont (TongaLookAndFeel::monoFont (compact ? 9.0f : 11.0f, true));
-            g.drawText (tags.trim(), body.reduced (8.0f, 6.0f).withHeight (18.0f).withTrimmedRight (22.0f).toNearestInt(),
+            g.drawText (tags.trim(), body.reduced (3.0f, 1.0f).withHeight (18.0f).toNearestInt(),
                         juce::Justification::topRight);
         }
     }
 
-    // LED de actividad
-    const auto ledArea = juce::Rectangle<float> (compact ? 7.0f : 10.0f, compact ? 7.0f : 10.0f).withCentre ({ body.getRight() - (compact ? 11.0f : 15.0f), body.getY() + (compact ? 11.0f : 15.0f) });
-    g.setColour (active ? TongaColours::led : (loaded ? TongaColours::led.withAlpha (0.22f) : juce::Colours::black.withAlpha (0.5f)));
-    g.fillEllipse (ledArea);
-    g.setColour (juce::Colours::black.withAlpha (0.6f));
-    g.drawEllipse (ledArea, 1.0f);
-
     // Nombre del sample
-    auto nameArea = body.reduced (8.0f, 6.0f).removeFromBottom (compact ? 24.0f : 32.0f).toNearestInt();
+    const auto nameArea = body.reduced (3.0f, 1.0f).removeFromBottom (compact ? 22.0f : 30.0f).toNearestInt();
 
     if (loaded)
     {
-        g.setColour (TongaColours::text);
+        g.setColour (textColour);
         g.setFont (TongaLookAndFeel::labelFont (compact ? 10.5f : 12.5f));
         g.drawFittedText (name.toUpperCase(), nameArea, juce::Justification::bottomLeft, 2);
     }
@@ -149,8 +141,8 @@ void PadComponent::paint (juce::Graphics& g)
     }
     else
     {
-        g.setColour (TongaColours::textDim);
-        g.setFont (TongaLookAndFeel::labelFont (compact ? 9.0f : 11.5f, false));
+        g.setColour (textColour.withAlpha (0.55f));
+        g.setFont (TongaLookAndFeel::labelFont (compact ? 9.5f : 11.5f, false));
         g.drawFittedText ("EMPTY", nameArea, juce::Justification::bottomLeft, 1);
     }
 }

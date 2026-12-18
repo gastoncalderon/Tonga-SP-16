@@ -12,8 +12,8 @@ namespace TongaColours
     const juce::Colour led         { 0xffe5483b };
     const juce::Colour text        { 0xffc9ccd2 };
     const juce::Colour textDim     { 0xff7d828c };
-    const juce::Colour lcdBack     { 0xffa7b88a };
-    const juce::Colour lcdText     { 0xff1c2612 };
+    const juce::Colour lcdBack     { 0xff93c955 };
+    const juce::Colour lcdText     { 0xff12200a };
     const juce::Colour green       { 0xff7bd34b };
 }
 

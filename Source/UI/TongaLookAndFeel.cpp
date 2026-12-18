@@ -1,4 +1,5 @@
 #include "TongaLookAndFeel.h"
+#include "Assets.h"
 
 TongaLookAndFeel::TongaLookAndFeel()
 {
@@ -9,7 +10,7 @@ TongaLookAndFeel::TongaLookAndFeel()
     setColour (juce::TextButton::buttonColourId, TongaColours::panelLight);
     setColour (juce::TextButton::buttonOnColourId, TongaColours::accent);
     setColour (juce::TextButton::textColourOffId, TongaColours::text);
-    setColour (juce::TextButton::textColourOnId, juce::Colours::black);
+    setColour (juce::TextButton::textColourOnId, TongaColours::text);
     setColour (juce::ComboBox::backgroundColourId, TongaColours::panelDark);
     setColour (juce::ComboBox::textColourId, TongaColours::text);
     setColour (juce::ComboBox::outlineColourId, TongaColours::panelLight);
@@ -59,27 +60,26 @@ void TongaLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int wi
                     centre.x + s * tickOuter, centre.y - c * tickOuter, 1.0f);
     }
 
-    // Sombra + cuerpo negro mate con borde estriado
+    // Sombra + perilla (imagen) girada según el valor
     g.setColour (juce::Colours::black.withAlpha (0.55f));
     g.fillEllipse (area.translated (0.0f, 2.0f));
 
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff4a4d53), centre.x, area.getY(),
-                                             juce::Colour (0xff0e0f11), centre.x, area.getBottom(), false));
-    g.fillEllipse (area);
+    const int d = juce::jmax (8, (int) std::round (diameter));
+    const auto knobImage = Assets::scaled (Assets::Id::Knob, d, d);
 
-    const auto cap = area.reduced (diameter * 0.10f);
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff2b2d31), centre.x - diameter * 0.2f, cap.getY(),
-                                             juce::Colour (0xff111214), centre.x + diameter * 0.2f, cap.getBottom(), false));
-    g.fillEllipse (cap);
-
-    g.setColour (juce::Colours::white.withAlpha (0.08f));
-    g.drawEllipse (cap, 1.0f);
+    if (knobImage.isValid())
+        g.drawImageTransformed (knobImage,
+                                juce::AffineTransform::rotation (angle, (float) d * 0.5f, (float) d * 0.5f)
+                                    .translated (centre.x - (float) d * 0.5f, centre.y - (float) d * 0.5f),
+                                false);
 
     // Marca clara
     const float r1 = diameter * 0.12f, r2 = diameter * 0.42f;
     const float s = std::sin (angle), c = std::cos (angle);
-    g.setColour (juce::Colour (0xffe9ebee));
-    g.drawLine (centre.x + s * r1, centre.y - c * r1, centre.x + s * r2, centre.y - c * r2, 2.6f);
+    g.setColour (juce::Colours::black.withAlpha (0.55f));
+    g.drawLine (centre.x + s * r1 + 0.8f, centre.y - c * r1 + 0.8f, centre.x + s * r2 + 0.8f, centre.y - c * r2 + 0.8f, 2.8f);
+    g.setColour (juce::Colour (0xffeceef1));
+    g.drawLine (centre.x + s * r1, centre.y - c * r1, centre.x + s * r2, centre.y - c * r2, 2.4f);
 }
 
 void TongaLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height, float sliderPos,
@@ -103,44 +103,45 @@ void TongaLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int wi
         g.drawHorizontalLine ((int) ty, cx + 9.0f, cx + 16.0f);
     }
 
-    // Ranura
-    g.setColour (juce::Colours::black.withAlpha (0.85f));
-    g.fillRoundedRectangle (cx - 3.0f, (float) y + 6.0f, 6.0f, (float) height - 12.0f, 3.0f);
+    // Ranura (imagen)
+    const auto slot = Assets::scaled (Assets::Id::FaderSlot, 14, juce::jmax (20, height - 8));
+    if (slot.isValid())
+        g.drawImageAt (slot, (int) std::round (cx - 7.0f), y + 4);
 
-    // Tapa (metal con línea central)
-    const juce::Rectangle<float> thumb (cx - 14.0f, sliderPos - 18.0f, 28.0f, 36.0f);
-    g.setColour (juce::Colours::black.withAlpha (0.6f));
-    g.fillRoundedRectangle (thumb.translated (0.0f, 2.0f), 4.0f);
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xffa9adb4), thumb.getX(), thumb.getY(),
-                                             juce::Colour (0xff4b4e54), thumb.getX(), thumb.getBottom(), false));
-    g.fillRoundedRectangle (thumb, 4.0f);
-    g.setColour (juce::Colours::black.withAlpha (0.7f));
-    g.drawRoundedRectangle (thumb, 4.0f, 1.0f);
-    g.setColour (juce::Colour (0xff17181a));
-    g.fillRect (thumb.getX() + 3.0f, thumb.getCentreY() - 1.0f, thumb.getWidth() - 6.0f, 2.0f);
+    // Tapa del fader (imagen)
+    const auto thumb = Assets::scaled (Assets::Id::FaderThumb, 38, 58);
+    if (thumb.isValid())
+    {
+        g.setColour (juce::Colours::black.withAlpha (0.5f));
+        g.fillRoundedRectangle (cx - 18.0f, sliderPos - 26.0f, 38.0f, 58.0f, 4.0f);
+        g.drawImageAt (thumb, (int) std::round (cx - 19.0f), (int) std::round (sliderPos - 29.0f));
+    }
 }
 
 void TongaLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour&,
                                              bool highlighted, bool down)
 {
-    const auto area = b.getLocalBounds().toFloat().reduced (1.0f);
+    const auto bounds = b.getLocalBounds();
     const bool on = b.getToggleState();
+    const bool ledStyle = b.getProperties().getWithDefault ("ledStyle", false);
 
-    auto base = on ? (b.getProperties().getWithDefault ("greenOn", false) ? TongaColours::green : TongaColours::accent)
-                   : TongaColours::panelLight;
-    if (b.getProperties().getWithDefault ("ledStyle", false))
-        base = on ? TongaColours::panelLight.brighter (0.3f) : TongaColours::panelLight;
-    if (! b.isEnabled())  base = base.withMultipliedBrightness (0.7f);
-    if (down)             base = base.darker (0.3f);
-    else if (highlighted) base = base.brighter (0.12f);
+    // Estados: reposo / presionado / encendido (borde verde). Las páginas del LCD usan "hundido" como activo.
+    const auto id = (down || (on && ledStyle)) ? Assets::Id::ButtonDown
+                  : on                         ? Assets::Id::ButtonLit
+                                               : Assets::Id::ButtonUp;
 
-    g.setColour (juce::Colours::black.withAlpha (0.6f));
-    g.fillRoundedRectangle (area.translated (0.0f, 1.5f), 5.0f);
-    g.setGradientFill (juce::ColourGradient (base.brighter (0.15f), area.getX(), area.getY(),
-                                             base.darker (0.2f), area.getX(), area.getBottom(), false));
-    g.fillRoundedRectangle (area, 5.0f);
-    g.setColour (juce::Colours::black.withAlpha (0.6f));
-    g.drawRoundedRectangle (area, 5.0f, 1.0f);
+    const int inset = juce::jlimit (5, 11, bounds.getHeight() / 3);
+    const auto img = Assets::nineSlice (id, bounds.getWidth(), bounds.getHeight(),
+                                        juce::BorderSize<int> (34), juce::BorderSize<int> (inset));
+
+    g.setOpacity (b.isEnabled() ? 1.0f : 0.5f);
+    g.drawImageAt (img, 0, 0);
+
+    if (highlighted && b.isEnabled())
+    {
+        g.setColour (juce::Colours::white.withAlpha (0.07f));
+        g.fillRoundedRectangle (bounds.toFloat().reduced ((float) inset * 0.6f), 3.0f);
+    }
 }
 
 juce::Font TongaLookAndFeel::getTextButtonFont (juce::TextButton&, int buttonHeight)
